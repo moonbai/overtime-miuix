@@ -1,6 +1,16 @@
 package com.mars.overtime.ui.screen
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.SpringSpec
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.*
@@ -8,11 +18,18 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import kotlin.math.abs
+import kotlin.math.roundToInt
 import androidx.navigation.NavHostController
 import com.mars.overtime.data.repository.OvertimeRepository
 import com.mars.overtime.data.repository.SettingsRepository
@@ -370,18 +387,20 @@ fun MainScreen(
         } // CompositionLocalProvider(LocalRecords)
     }
 }
-
 /**
- * 悬浮胶囊底栏：选中态与 MIUIX 标准 NavigationBar 保持一致 —— 仅靠图标 / 文字
- * 变色（选中 = primary、未选中 = onSurfaceVariantSummary + 半粗），不使用选中背景
- * 色块（MIUIX 设计语言里导航项本就没有选中底块），从而与「普通底栏」视觉统一。
+ * 悬浮胶囊底栏 —— 移植 MIUIX 0.9.5 GlassNavigationBar 的外观逻辑到 0.9.4 依赖。
  *
- * 胶囊本体仍使用 MIUIX 的 textureBlur 毛玻璃与 MiuixTheme 配色，图标取自
- * MIUIX / AppIcons，视觉与框架设计语言保持一致。
- * 尺寸与圆角统一取自令牌层（AppDimens / AppShapes）。
+ * 外观要点（见 miuix-glass/GlassNavigationBar + GlassNavigationIndicator + GlassPress）：
+ * - 选中气泡常态接近底栏高度，按压时纵向放大 1.4x / 横向 1.26x，明显溢出胶囊形成液态凸起；
+ * - 气泡不受胶囊 clip 约束：背景层单独裁剪，气泡与内容分层绘制，放大后不被裁掉；
+ * - 气泡内容：按下时放大 + tint 过渡 + 透明度反馈（放大的是气泡内的东西）；
+ * - 拖拽：按下即移动气泡到目标 tab，跟手跟随，松手才提交；
+ * - 动画物理：用 Compose 标准 spring 等效官方 folmeSpring(damping, response) 参数。
  *
- * @param showLabel 是否显示图标下方文字，与外观设置 bottomBarStyle 联动：
- *                  true 为「图标+文字」，false 为「仅图标」。
+ * 性能：气泡位置/缩放用 [Animatable] 配合 graphicsLayer 在绘制阶段读取，
+ * 动画期间不重组整个胶囊，避免 textureBlur 的 RuntimeShader 层被重建。
+ *
+ * @param showLabel 是否显示图标下方文字，与外观设置 bottomBarStyle 联动。
  */
 @Composable
 private fun LiquidFloatingNavBar(
@@ -400,75 +419,257 @@ private fun LiquidFloatingNavBar(
         MiuixIcons.Months to "统计",
         MiuixIcons.Settings to "设置"
     )
+    val lastIndex = items.lastIndex
 
-    Box(
+    // 指示器位置（单位：tab 索引，允许小数跟手）
+    val indicatorPos = remember { Animatable(selectedTab.toFloat()) }
+    val animScope = rememberCoroutineScope()
+    var pressedIndex by remember { mutableIntStateOf(-1) }
+    var visualIndex by remember { mutableIntStateOf(selectedTab) }
+    var isDragging by remember { mutableStateOf(false) }
+
+    // 官方物理参数等效：folmeSpring(damping, response) -> spring(dampingRatio, stiffness)
+    // stiffness 由 response 换算：ω = 2π/response，stiffness = ω²（mass=1）
+    fun navIndicator() = spring<Float>(dampingRatio = 0.75f, stiffness = 620f)   // response 0.25，切换干脆
+    fun navDragFollow() = spring<Float>(dampingRatio = 1f, stiffness = 2200f)     // 临界阻尼，跟手不拖尾
+    fun pressDown() = spring<Float>(dampingRatio = 0.99f, stiffness = 1755f)     // response 0.15
+    fun pressUp() = spring<Float>(dampingRatio = 0.99f, stiffness = 439f)        // response 0.3
+
+    // 外部 tab 变化（非本组件拖拽触发）时用官方 leading 弹簧滑过去；拖拽中不干预，避免与跟手动画打架
+    LaunchedEffect(selectedTab) {
+        if (!isDragging) {
+            val target = selectedTab.toFloat()
+            if (abs(indicatorPos.value - target) > 0.01f) {
+                indicatorPos.animateTo(target, animationSpec = navIndicator())
+            }
+        }
+        visualIndex = selectedTab
+    }
+
+    BoxWithConstraints(
         modifier = modifier
             .padding(bottom = navBarInset + bottomOffset)
             .padding(horizontal = AppDimens.pageHorizontal * 2)
             .fillMaxWidth()
             .height(AppDimens.navBarHeight)
-            .textureBlur(
-                backdrop = backdrop,
-                shape = AppShapes.navBar,
-                blurRadius = 40f,
-                enabled = blurSupported
-            )
-            .clip(AppShapes.navBar)
-            .background(
-                if (blurSupported) MiuixTheme.colorScheme.surfaceContainer.copy(alpha = 0.3f)
-                else MiuixTheme.colorScheme.surfaceContainer
-            )
     ) {
-        Row(modifier = Modifier.fillMaxSize()) {
+        val itemWidthPx = with(LocalDensity.current) { (maxWidth / items.size).toPx() }
+        val bubblePressed = pressedIndex >= 0
+
+        // 胶囊背景层：clip 只作用于背景，气泡放到外层不受裁剪，才能放大溢出底栏
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .textureBlur(
+                    backdrop = backdrop,
+                    shape = AppShapes.navBar,
+                    blurRadius = 40f,
+                    enabled = blurSupported
+                )
+                .clip(AppShapes.navBar)
+                .background(
+                    if (blurSupported) MiuixTheme.colorScheme.surfaceContainer.copy(alpha = 0.3f)
+                    else MiuixTheme.colorScheme.surfaceContainer
+                )
+                // 液态玻璃边缘高光
+                .border(
+                    width = 1.dp,
+                    brush = Brush.linearGradient(
+                        colors = listOf(
+                            Color.White.copy(alpha = 0.28f),
+                            Color.White.copy(alpha = 0.04f),
+                            Color.White.copy(alpha = 0.28f)
+                        )
+                    ),
+                    shape = AppShapes.navBar
+                )
+        )
+
+        // 选中气泡：不在背景的 clip 内，按压放大时可溢出胶囊形成液态凸起
+        LiquidIndicator(
+            position = { indicatorPos.value },
+            itemWidthPx = itemWidthPx,
+            pressed = bubblePressed,
+            pressDownSpec = pressDown(),
+            pressUpSpec = pressUp(),
+            modifier = Modifier.align(Alignment.CenterStart)
+        )
+
+        Row(
+            modifier = Modifier
+                .fillMaxSize()
+                .pointerInput(itemWidthPx) {
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false)
+                        if (size.width <= 0f) return@awaitEachGesture
+                        val downIndex = (down.position.x / itemWidthPx).toInt().coerceIn(0, lastIndex)
+                        pressedIndex = downIndex
+                        isDragging = true
+
+                        // 关键修复：按下即把气泡移动到按下的 tab（点击任意位置气泡都滑过去）
+                        animScope.launch {
+                            indicatorPos.animateTo(downIndex.toFloat(), animationSpec = navIndicator())
+                        }
+                        visualIndex = downIndex
+
+                        // 抓取锚点基于「按下后气泡所在的 tab」，而非气泡旧位置。
+                        // 这样点击 tab 3 时气泡先到 3，再以 3 为基准跟手，不会被钉在旧位置。
+                        val grabOffset = down.position.x / itemWidthPx - downIndex.toFloat()
+                        var currentPos = downIndex.toFloat()
+
+                        while (true) {
+                            val event = awaitPointerEvent()
+                            val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                            if (!change.pressed) {
+                                // 松手才提交选择（官方：拖拽只预览，松手提交一次）
+                                val target = currentPos.roundToInt().coerceIn(0, lastIndex)
+                                isDragging = false
+                                onTabSelected(target)
+                                animScope.launch {
+                                    indicatorPos.animateTo(target.toFloat(), animationSpec = navIndicator())
+                                }
+                                visualIndex = target
+                                pressedIndex = -1
+                                break
+                            }
+                            if (abs(change.position.x - change.previousPosition.x) < 0.5f) continue
+                            change.consume()
+                            // 气泡位置 = 手指位置 - 抓取锚点，保持抓住的那一点跟手
+                            val fingerPos = change.position.x / itemWidthPx
+                            val newPos = (fingerPos - grabOffset).coerceIn(0f, lastIndex.toFloat())
+                            currentPos = newPos
+                            // 用临界阻尼弹簧平滑跟随（animateTo 自动取消上一次，天然串行不打架）
+                            animScope.launch {
+                                indicatorPos.animateTo(newPos, animationSpec = navDragFollow())
+                            }
+                            val nextIndex = newPos.roundToInt().coerceIn(0, lastIndex)
+                            if (nextIndex != visualIndex) visualIndex = nextIndex
+                        }
+                    }
+                }
+        ) {
             items.forEachIndexed { index, (icon, label) ->
-                Surface(
-                    onClick = { onTabSelected(index) },
-                    color = Color.Transparent,
-                    shape = AppShapes.indicator,
+                // 官方外观：按压时内容放大（用户诉求）+ tint 颜色过渡 + PressAlpha 透明度反馈
+                val pressed = pressedIndex == index
+                val contentScale by animateFloatAsState(
+                    targetValue = if (pressed) 1.14f else 1f,
+                    animationSpec = spring(
+                        dampingRatio = 0.99f,
+                        stiffness = if (pressed) 1755f else 439f
+                    ),
+                    label = "nav_content_scale_$index"
+                )
+                val contentAlpha by animateFloatAsState(
+                    targetValue = if (pressed) 0.6f else 1f,
+                    animationSpec = tween(durationMillis = 150),
+                    label = "nav_content_alpha_$index"
+                )
+                val tint by animateColorAsState(
+                    targetValue = if (visualIndex == index) MiuixTheme.colorScheme.primary
+                    else MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    animationSpec = tween(durationMillis = 300),
+                    label = "nav_content_tint_$index"
+                )
+                Box(
+                    contentAlignment = Alignment.Center,
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxHeight()
                         .padding(horizontal = 4.dp, vertical = 6.dp)
+                        .graphicsLayer {
+                            scaleX = contentScale
+                            scaleY = contentScale
+                            alpha = contentAlpha
+                        }
                 ) {
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier.fillMaxSize()
-                    ) {
-                        val tint = if (selectedTab == index) MiuixTheme.colorScheme.primary
-                        else MiuixTheme.colorScheme.onSurfaceVariantSummary
-                        if (showLabel) {
-                            // 图标 + 文字：胶囊固定 64dp 高，图标收至 24dp 并压缩间距，
-                            // 保证文字不与液态指示器边缘相撞。
-                            Column(
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.Center
-                            ) {
-                                Icon(
-                                    icon,
-                                    contentDescription = null,
-                                    tint = tint,
-                                    modifier = Modifier.size(AppIconSize.md)
-                                )
-                                Spacer(modifier = Modifier.height(2.dp))
-                                Text(
-                                    text = label,
-                                    style = MiuixTheme.textStyles.footnote1,
-                                    color = tint,
-                                    fontWeight = if (selectedTab == index) FontWeight.SemiBold else FontWeight.Normal,
-                                    maxLines = 1
-                                )
-                            }
-                        } else {
+                    if (showLabel) {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center
+                        ) {
                             Icon(
                                 icon,
-                                contentDescription = label,
+                                contentDescription = null,
                                 tint = tint,
-                                modifier = Modifier.size(AppIconSize.lg)
+                                modifier = Modifier.size(AppIconSize.md)
+                            )
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Text(
+                                text = label,
+                                style = MiuixTheme.textStyles.footnote1,
+                                color = tint,
+                                fontWeight = if (visualIndex == index) FontWeight.SemiBold else FontWeight.Normal,
+                                maxLines = 1
                             )
                         }
+                    } else {
+                        Icon(
+                            icon,
+                            contentDescription = label,
+                            tint = tint,
+                            modifier = Modifier.size(AppIconSize.lg)
+                        )
                     }
                 }
             }
         }
     }
+}
+
+/**
+ * 选中气泡：液态玻璃指示器。
+ * - 位置用 graphicsLayer.translationX，绘制阶段读取，不触发重组；
+ * - 常态接近底栏高度，按压时纵向放大 1.4x / 横向 1.26x，明显溢出胶囊；
+ * - 填充色静止 / 按压两态做颜色过渡，配上下渐变模拟玻璃厚度。
+ */
+@Composable
+private fun LiquidIndicator(
+    position: () -> Float,
+    itemWidthPx: Float,
+    pressed: Boolean,
+    pressDownSpec: SpringSpec<Float>,
+    pressUpSpec: SpringSpec<Float>,
+    modifier: Modifier = Modifier
+) {
+    val density = LocalDensity.current
+    // 气泡几何：宽度略小于一个 item，高度接近底栏（按压放大后溢出）
+    val bubbleWidth = with(density) { itemWidthPx.toDp() } - 8.dp
+    val bubbleHeight = AppDimens.navBarHeight - 8.dp
+
+    // 按压进度 0..1：纵向放大幅度大于横向，形成向上凸起的液态感
+    val pressProgress by animateFloatAsState(
+        targetValue = if (pressed) 1f else 0f,
+        animationSpec = if (pressed) pressDownSpec else pressUpSpec,
+        label = "nav_indicator_press_progress"
+    )
+
+    // 填充色：静止 / 按压两态，提高不透明度让液态更明显
+    val baseFill = MiuixTheme.colorScheme.primary.copy(alpha = 0.32f)
+    val pressedFill = MiuixTheme.colorScheme.primary.copy(alpha = 0.55f)
+    val fill by animateColorAsState(
+        targetValue = if (pressed) pressedFill else baseFill,
+        animationSpec = spring(dampingRatio = 1f, stiffness = 987f),
+        label = "nav_indicator_fill"
+    )
+    // 上下渐变模拟玻璃厚度
+    val topFill = fill
+    val bottomFill = fill.copy(alpha = fill.alpha * 0.45f)
+
+    Box(
+        modifier = modifier
+            .size(width = bubbleWidth, height = bubbleHeight)
+            .graphicsLayer {
+                translationX = position() * itemWidthPx + with(density) { 4.dp.toPx() }
+                scaleX = 1f + pressProgress * 0.26f
+                scaleY = 1f + pressProgress * 0.40f
+            }
+            .clip(AppShapes.indicator)
+            .drawBehind {
+                drawRect(
+                    brush = Brush.verticalGradient(
+                        colors = listOf(topFill, bottomFill)
+                    )
+                )
+            }
+    )
 }
