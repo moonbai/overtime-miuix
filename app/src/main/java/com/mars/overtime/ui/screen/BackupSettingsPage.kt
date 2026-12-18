@@ -216,7 +216,7 @@ fun BackupSettingsPage(
             showToast("备份文件名无效")
             return
         }
-        showToast("正在下载 $fileName ...")
+        showToast("正在下载 $fileName…")
         val isZip = fileName.endsWith(".zip", ignoreCase = true)
         val localPath = DataMigrationUtil.getBackupFilePath(context, "cloud_restore_tmp" + if (isZip) ".zip" else ".json")
         val ok = withContext(Dispatchers.IO) {
@@ -387,7 +387,7 @@ fun BackupSettingsPage(
     suspend fun loadRemoteFiles() {
         if (loadingRemote) return
         loadingRemote = true
-        showToast("正在获取云端备份列表 ...")
+        showToast("正在获取云端备份列表…")
         val files = try {
             withContext(Dispatchers.IO) { WebDavManager.listFiles(buildWebDavConfig()) }
         } catch (e: Exception) {
@@ -403,7 +403,7 @@ fun BackupSettingsPage(
     /** 解析选中的备份文件；加密包先弹口令，明文包交给二次确认框决定恢复范围 */
     suspend fun restoreFromEntry(entry: BackupFileEntry) {
         importSource = null
-        showToast("正在读取 ${entry.name} ...")
+        showToast("正在读取 ${entry.name}…")
         val result = withContext(Dispatchers.IO) { BackupSources.parse(context, entry) }
         handleReadResult(result)
     }
@@ -568,7 +568,7 @@ fun BackupSettingsPage(
                             ImportSource.CLOUD -> {
                                 when {
                                     !cloudConfigured -> BackupPickerHint("未配置 WebDAV 账号信息")
-                                    loadingRemote -> BackupPickerHint("正在获取云端备份列表 ...")
+                                    loadingRemote -> BackupPickerHint("正在获取云端备份列表…")
                                     remoteFiles.isEmpty() -> BackupPickerHint("云端没有可用的备份文件")
                                     else -> remoteFiles.take(30).forEach { fileName ->
                                         BasicComponent(

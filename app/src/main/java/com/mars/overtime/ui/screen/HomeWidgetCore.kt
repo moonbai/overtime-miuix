@@ -100,7 +100,7 @@ data class WidgetDef(
 val WIDGET_CATALOG: List<WidgetDef> = listOf(
     // ── 本月概览：1x1 单指标 ──
     WidgetDef("month_hours", "当月工时", "本月净加班时长，附与上月环比", 1, 1, WidgetCategory.OVERVIEW, WidgetAccent.PRIMARY),
-    WidgetDef("month_salary", "本月薪资", "本月预估加班费（含请假扣款）", 1, 1, WidgetCategory.OVERVIEW, WidgetAccent.WEEKEND),
+    WidgetDef("month_salary", "本月薪资", "本月预估薪资（含请假扣款）", 1, 1, WidgetCategory.OVERVIEW, WidgetAccent.WEEKEND),
     WidgetDef("month_count", "本月记录", "本月记录笔数与有记录天数", 1, 1, WidgetCategory.OVERVIEW, WidgetAccent.WORKDAY),
     WidgetDef("avg_daily", "日均工时", "按本月有记录天数平均", 1, 1, WidgetCategory.OVERVIEW, WidgetAccent.WORKDAY),
     WidgetDef("avg_record", "单次均时", "平均每笔加班时长", 1, 1, WidgetCategory.OVERVIEW, WidgetAccent.VIOLET),
@@ -108,8 +108,9 @@ val WIDGET_CATALOG: List<WidgetDef> = listOf(
     WidgetDef("max_daily", "单日最高", "本月单日净工时峰值", 1, 1, WidgetCategory.OVERVIEW, WidgetAccent.HOLIDAY),
     WidgetDef("streak_days", "连续记录", "截至今日连续有记录的天数", 1, 1, WidgetCategory.OVERVIEW, WidgetAccent.VIOLET),
     WidgetDef("week_hours", "本周工时", "本周一至今的净加班时长", 1, 1, WidgetCategory.OVERVIEW, WidgetAccent.PRIMARY),
-    WidgetDef("week_salary", "本周薪资", "本周一至今预估加班费", 1, 1, WidgetCategory.OVERVIEW, WidgetAccent.WEEKEND),
+    WidgetDef("week_salary", "本周薪资", "本周一至今预估薪资", 1, 1, WidgetCategory.OVERVIEW, WidgetAccent.WEEKEND),
     WidgetDef("last_month_hours", "上月工时", "上月净时长与记录条数", 1, 1, WidgetCategory.OVERVIEW, WidgetAccent.NEUTRAL),
+    WidgetDef("last_month_salary", "上月薪资", "上月预估薪资（含请假扣款）", 1, 1, WidgetCategory.OVERVIEW, WidgetAccent.WEEKEND),
     WidgetDef("year_total", "年度累计", "本年净时长与预估薪资", 1, 1, WidgetCategory.OVERVIEW, WidgetAccent.PRIMARY),
     WidgetDef("year_count", "年度记录", "本年累计记录笔数", 1, 1, WidgetCategory.OVERVIEW, WidgetAccent.WORKDAY),
     WidgetDef("month_leave", "当月请假", "本月请假次数与扣款金额", 1, 1, WidgetCategory.OVERVIEW, WidgetAccent.DANGER),
@@ -492,7 +493,7 @@ private fun widgetBadge(id: String, agg: Aggregate, month: String): String = whe
     id == "last7_trend" -> "近 7 天"
     id == "last6_month" -> "近半年"
     id == "year_month" || id == "year_total" || id == "year_count" -> "${month.substringBefore("-")} 年"
-    id == "last_month_hours" -> "${agg.lastMonth.substringAfter("-").toIntOrNull()} 月"
+    id == "last_month_hours" || id == "last_month_salary" -> "${agg.lastMonth.substringAfter("-").toIntOrNull()} 月"
     id == "month_compare" -> "环比"
     id == "latest_record" || id == "streak_days" -> "至今"
     else -> "${month.substringAfter("-").toIntOrNull()} 月"
@@ -550,6 +551,11 @@ private fun metricFor(id: String, agg: Aggregate): Metric = when (id) {
     "week_hours" -> Metric(widgetHours(agg.weekNet), "${agg.weekCount} 笔记录", highlight = true)
     "week_salary" -> Metric(widgetAmount(agg.weekAmount), "本周预估", highlight = true)
     "last_month_hours" -> Metric(widgetHours(agg.lastMonthNet), "${agg.lastMonthCount} 笔记录")
+    "last_month_salary" -> Metric(
+        widgetAmount(agg.lastMonthAmount),
+        "${agg.lastMonth.substringAfter("-").toIntOrNull()} 月预估",
+        highlight = true
+    )
     "year_total" -> Metric(widgetHours(agg.yearNet), widgetAmount(agg.yearAmount), highlight = true)
     "year_count" -> Metric("${agg.yearCount}笔", "全年累计")
     "month_leave" -> Metric(
@@ -1048,7 +1054,7 @@ private fun RateSplitChart(buckets: List<Pair<Double, Double>>, accent: Color) {
     HorizontalBars(
         rows = buckets.map { (rate, amount) -> Triple(rateLabel(rate), amount, accent) },
         valueText = { widgetAmount(it) },
-        emptyText = "本月暂无加班薪资"
+        emptyText = "本月暂无预估薪资"
     )
 }
 
@@ -1059,7 +1065,7 @@ private fun TypeAmountChart(agg: Aggregate, typeColor: (OvertimeType) -> Color) 
         Triple("休息日", agg.typeAmountWe, typeColor(OvertimeType.WEEKEND)),
         Triple("节假日", agg.typeAmountHo, typeColor(OvertimeType.HOLIDAY))
     ).filter { abs(it.second) > 0.0001 }
-    HorizontalBars(rows, { widgetAmount(it) }, "本月暂无加班薪资")
+    HorizontalBars(rows, { widgetAmount(it) }, "本月暂无预估薪资")
 }
 
 /** 本月 vs 上月：时长 / 薪资双条对比 + 差异胶囊 */

@@ -128,7 +128,7 @@ object CalendarSyncManager {
     }
 
     private fun typeStr(type: OvertimeType): String = when (type) {
-        OvertimeType.WORKDAY -> "工作日延时"
+        OvertimeType.WORKDAY -> "工作日加班"
         OvertimeType.WEEKEND -> "休息日加班"
         OvertimeType.HOLIDAY -> "节假日加班"
     }
@@ -143,11 +143,11 @@ object CalendarSyncManager {
             set(Calendar.MILLISECOND, 0)
         }.timeInMillis
 
-    /** 事件标题统一使用小时制（如「工作日延时-2H」）。 */
+    /** 事件标题统一使用小时制（如「工作日加班-2H」）。 */
     private fun eventTitle(record: OvertimeRecord): String =
         "${typeStr(record.type)}-${SalaryCalculator.formatHours(kotlin.math.abs(record.durationHours))}"
 
-    /** 升级前的标题格式（如「工作日延时-2.00小时」），删除旧事件时用于兼容匹配。 */
+    /** 升级前的标题格式（如「工作日加班-2.00小时」），删除旧事件时用于兼容匹配。 */
     private fun legacyEventTitle(record: OvertimeRecord): String =
         "${typeStr(record.type)}-${String.format(java.util.Locale.US, "%.2f", record.durationHours)}小时"
 

@@ -134,6 +134,17 @@ fun SettingsScreen(
                             enabled = blurSupported
                         )
                 ) {
+                    // 顶栏 scrim：内容层延伸到顶栏背后作为毛玻璃采样源，滚动时列表文字
+                    // （分组标题、卡片）会穿透透明顶栏，与模糊背景叠在一起显得脏乱。
+                    // 在毛玻璃之上叠一层半透明主题底色压住穿透内容，alpha 适中以保留通透感；
+                    // blurSupported=false 时顶栏已是实色 surface，无需叠加。
+                    if (blurSupported) {
+                        Box(
+                            Modifier
+                                .matchParentSize()
+                                .background(MiuixTheme.colorScheme.surface.copy(alpha = 0.72f))
+                        )
+                    }
                     SmallTopAppBar(
                         title = title,
                         navigationIcon = {

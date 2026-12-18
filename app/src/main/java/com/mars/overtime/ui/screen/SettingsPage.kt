@@ -47,19 +47,19 @@ fun SettingsPage(
             SettingsGroup {
                 SettingsActionItem(
                     title = "基础设置",
-                    summary = "基础薪资、加班倍率与删除确认",
+                    summary = "薪资、倍率、时长识别与删除确认",
                     icon = MiuixIcons.HorizontalSplit,
                     onClick = { navController.navigate("salary_settings") }
                 )
                 SettingsActionItem(
                     title = "类型设置",
-                    summary = "日期判定数据源、缓存与调休规则",
+                    summary = "节假日数据源、日期判定与缓存更新",
                     icon = MiuixIcons.Scan,
                     onClick = { navController.navigate("holiday_settings") }
                 )
                 SettingsActionItem(
                     title = "日历同步",
-                    summary = "保存记录后自动写入系统日历",
+                    summary = "自动写入系统日历与批量同步",
                     icon = MiuixIcons.Months,
                     onClick = { navController.navigate("calendar_settings") }
                 )
@@ -70,7 +70,7 @@ fun SettingsPage(
             SettingsGroup{
                 SettingsActionItem(
                     title = "备份与恢复",
-                    summary = "本地导入导出、自动备份与 WebDAV 同步",
+                    summary = "导入导出、备份加密与 WebDAV 同步",
                     icon = MiuixIcons.Backup,
                     onClick = { navController.navigate("backup_settings") }
                 )
@@ -100,13 +100,13 @@ fun SettingsPage(
             SettingsGroup{
                 SettingsActionItem(
                     title = "外观设置",
-                    summary = "主题、强调色、底栏与快捷操作",
+                    summary = "主题、强调色、底栏、返回动画与快捷操作",
                     icon = MiuixIcons.Theme,
                     onClick = { navController.navigate("appearance_settings") }
                 )
                 SettingsActionItem(
                     title = "首页小组件",
-                    summary = "概览展示模式与小组件的启用、排序",
+                    summary = "概览模式与小组件的添加、移除",
                     icon = MiuixIcons.Album,
                     onClick = { navController.navigate("home_widgets") }
                 )

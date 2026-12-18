@@ -100,9 +100,14 @@ fun HomePage(
     LaunchedEffect(layoutValue) {
         if (draggingIdState.value == null) draft = layoutValue
     }
+    // 拖动排序只在松手时提交一次：拖动中布局冻结、不动 draft、不写 DataStore，
+    // 避免 homeLayout Flow 回流反复重置 draft 造成闪烁。
+    fun persistDraft(list: List<WidgetPlacement>) {
+        scope.launch { settingsRepository.setHomeLayout(list) }
+    }
     fun commit(list: List<WidgetPlacement>) {
         draft = list
-        scope.launch { settingsRepository.setHomeLayout(list) }
+        persistDraft(list)
     }
 
     // 全部组件共用的聚合（含图表所需的每日/每月/类型分布）
@@ -167,7 +172,8 @@ fun HomePage(
                     editingState = editingState,
                     draggingIdState = draggingIdState,
                     dragOffsetPxState = dragOffsetPxState,
-                    onChange = { commit(it) },
+                    onDragFinish = { persistDraft(it) },
+                    onRemove = { commit(it) },
                     onCardClick = { handleWidgetClick(it) }
                 )
             }
@@ -234,7 +240,8 @@ private fun HomeWidgetGrid(
     editingState: MutableState<Boolean>,
     draggingIdState: MutableState<String?>,
     dragOffsetPxState: MutableState<Offset>,
-    onChange: (List<WidgetPlacement>) -> Unit,
+    onDragFinish: (List<WidgetPlacement>) -> Unit,
+    onRemove: (List<WidgetPlacement>) -> Unit,
     onCardClick: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -242,7 +249,12 @@ private fun HomeWidgetGrid(
     val cellH = CELL_HEIGHT
     BoxWithConstraints(modifier.fillMaxWidth()) {
         val cellW = (maxWidth - gap) / GRID_COLUMNS
-        val cells = remember(draft) { packGrid(draft) }
+        // 拖动期间用「冻结的快照」排版，draft 的交换只在松手时发生。
+        // 否则 packGrid 的首次适配会在拖动中整表重排，导致其它卡片跟着跳动。
+        val frozenDraftState = remember { mutableStateOf(draft) }
+        val isDragging = draggingIdState.value != null
+        val layout = if (isDragging) frozenDraftState.value else draft
+        val cells = remember(layout) { packGrid(layout) }
         // 2x2 大图卡独占整行并额外加高：它下方的所有行整体下移相同高度，
         // 保证卡片不重叠、容器高度正确，拖拽命中测试也按新矩形计算。
         val largeEndRows = remember(cells) {
@@ -250,7 +262,7 @@ private fun HomeWidgetGrid(
         }
         fun extraBefore(row: Int): Dp =
             (AppDimens.widgetLargeExtraHeight.value * largeEndRows.count { it <= row }).dp
-        val rects = remember(draft, cellW) {
+        val rects = remember(layout, cellW) {
             cells.map { c ->
                 RectDp(
                     x = (cellW + gap) * c.col,
@@ -263,66 +275,122 @@ private fun HomeWidgetGrid(
         val totalRows = cells.maxOfOrNull { it.row + it.spanY } ?: 0
         val totalHeight = cellH * totalRows + gap * (totalRows - 1) + extraBefore(totalRows)
         val density = LocalDensity.current
-        val refState = remember { mutableStateOf(GridRef(draft, rects, cells, cellW, cellH)) }
-        refState.value = GridRef(draft, rects, cells, cellW, cellH)
+        val refState = remember { mutableStateOf(GridRef(layout, rects, cells, cellW, cellH)) }
+        refState.value = GridRef(layout, rects, cells, cellW, cellH)
+        // 按下那一刻卡片的矩形，作为位移基准（冻结布局下全程不变）。
+        val dragStartRectState = remember { mutableStateOf<RectDp?>(null) }
+        // 拖动中当前命中的目标索引，仅用于高亮提示；真正交换在松手时提交。
+        val hoverIndexState = remember { mutableIntStateOf(-1) }
 
         Box(Modifier.fillMaxWidth().height(totalHeight)) {
-            draft.forEach { item ->
+            layout.forEach { item ->
                 key(item.id) {
-                val index = draft.indexOf(item)
+                val index = layout.indexOf(item)
                 val rect = rects[index]
                 val isDragged = draggingIdState.value == item.id
+                val isHover = isDragging && hoverIndexState.value == index && !isDragged
+                // 被拖卡片以「按下时的矩形」为基准 + 累计位移渲染，与列表解耦：
+                // 它始终精确贴住手指；其余卡片保持冻结位置，全程静止不动。
+                val baseRect = if (isDragged) (dragStartRectState.value ?: rect) else rect
                 val dxDp = if (isDragged) density.run { dragOffsetPxState.value.x.toDp() } else 0.dp
                 val dyDp = if (isDragged) density.run { dragOffsetPxState.value.y.toDp() } else 0.dp
                 Box(
                     Modifier
-                        .offset(x = rect.x + dxDp, y = rect.y + dyDp)
+                        .offset(x = baseRect.x + dxDp, y = baseRect.y + dyDp)
                         .size(rect.w, rect.h)
                         .zIndex(if (isDragged) 1f else 0f)
                         .shadow(if (isDragged) AppDimens.widgetDragElevation else 0.dp, AppShapes.radiusLg)
-                        // 常态给白卡片一层极淡描边，让它在浅灰大背景上「浮」起来；
-                        // 编辑态改用主题色描边提示可操作。
+                        // 主色描边语义唯一：只表示「正在拖动 / 落点目标」。
+                        // 编辑态普通卡片改用中性淡描边，避免与落点高亮混淆、看起来像被选中。
                         .border(
-                            1.dp,
-                            if (editingState.value)
-                                MiuixTheme.colorScheme.primary.copy(alpha = 0.35f)
-                            else
-                                MiuixTheme.colorScheme.onSurface.copy(alpha = 0.07f),
+                            if (isDragged || isHover) 2.dp else 1.dp,
+                            when {
+                                isDragged || isHover -> MiuixTheme.colorScheme.primary
+                                editingState.value -> MiuixTheme.colorScheme.onSurface.copy(alpha = 0.14f)
+                                else -> MiuixTheme.colorScheme.onSurface.copy(alpha = 0.07f)
+                            },
                             AppShapes.radiusLg
                         )
-                        .pointerInput(Unit) {
+                        .pointerInput(item.id) {
                             detectDragGesturesAfterLongPress(
                                 onDragStart = {
+                                    // 先冻结布局再置 draggingId：避免中间态 layout 指向旧快照。
+                                    frozenDraftState.value = refState.value.draft
                                     editingState.value = true
                                     draggingIdState.value = item.id
                                     dragOffsetPxState.value = Offset.Zero
+                                    dragStartRectState.value = rect
+                                    hoverIndexState.intValue = -1
                                 },
                                 onDrag = { _, dragAmount ->
-                                    val id = draggingIdState.value
-                                    if (id != item.id) return@detectDragGesturesAfterLongPress
+                                    if (draggingIdState.value != item.id) return@detectDragGesturesAfterLongPress
                                     dragOffsetPxState.value += dragAmount
+                                    val start = dragStartRectState.value ?: return@detectDragGesturesAfterLongPress
                                     val ref = refState.value
                                     val idx = ref.draft.indexOfFirst { it.id == item.id }
                                     if (idx < 0) return@detectDragGesturesAfterLongPress
+                                    // 冻结布局下用「起始矩形 + 累计位移」得到被拖卡片的当前矩形。
                                     val dx = density.run { dragOffsetPxState.value.x.toDp().value }
                                     val dy = density.run { dragOffsetPxState.value.y.toDp().value }
-                                    val cx = ref.rects[idx].cx + dx
-                                    val cy = ref.rects[idx].cy + dy
-                                    val target = ref.rects.withIndex()
-                                        .filter { it.index != idx }
-                                        .minByOrNull { (it.value.cx - cx) * (it.value.cx - cx) + (it.value.cy - cy) * (it.value.cy - cy) }
-                                        ?.index
-                                    if (target != null && target != idx) {
-                                        val moved = ref.draft.toMutableList()
-                                        val it2 = moved.removeAt(idx)
-                                        moved.add(target.coerceAtMost(moved.size), it2)
-                                        onChange(moved)
-                                    }
+                                    // 最小位移保护：移动不足两成格宽不算目标，避免轻碰误换。
+                                    val movedEnough = kotlin.math.abs(dx) > start.w.value * 0.2f ||
+                                        kotlin.math.abs(dy) > start.h.value * 0.2f
+                                    val dragLeft = start.x.value + dx
+                                    val dragTop = start.y.value + dy
+                                    val dragRight = dragLeft + start.w.value
+                                    val dragBottom = dragTop + start.h.value
+                                    val dragArea = start.w.value * start.h.value
+                                    // 命中：按「被拖矩形与目标矩形的重叠面积」取最大者。
+                                    // 相比「中心点落入核心区」，重叠面积同时考虑双方尺寸，
+                                    // 大小卡混排（1×1 与 2×1/2×2）时不会高亮到错误的目标；
+                                    // 重叠需达到被拖卡片的 15%，避免边缘轻擦误判。
+                                    // 只更新高亮，不动 draft——这是「拖 A 不会带跑 C」的关键。
+                                    val hover = if (!movedEnough) -1 else ref.rects.withIndex()
+                                        .mapNotNull { (otherIdx, r) ->
+                                            if (otherIdx == idx) return@mapNotNull null
+                                            val ol = maxOf(dragLeft, r.x.value)
+                                            val ot = maxOf(dragTop, r.y.value)
+                                            val oright = minOf(dragRight, r.x.value + r.w.value)
+                                            val obottom = minOf(dragBottom, r.y.value + r.h.value)
+                                            val ow = oright - ol
+                                            val oh = obottom - ot
+                                            if (ow <= 0f || oh <= 0f) return@mapNotNull null
+                                            val area = ow * oh
+                                            if (area < dragArea * 0.15f) return@mapNotNull null
+                                            otherIdx to area
+                                        }
+                                        .maxByOrNull { it.second }
+                                        ?.first ?: -1
+                                    hoverIndexState.intValue = hover
                                 },
                                 onDragEnd = {
                                     if (draggingIdState.value == item.id) {
+                                        val base = frozenDraftState.value
+                                        val from = base.indexOfFirst { it.id == item.id }
+                                        val to = hoverIndexState.intValue
+                                        // 松手提交一次「真正互换」：A 与高亮卡片交换位置，
+                                        // 其余卡片完全不动。move（remove+add）会让中间卡片顺移，
+                                        // 导致高亮的卡片没回到 A 原位，看起来落点错误。
+                                        val finalDraft = if (from >= 0 && to >= 0 && from != to) {
+                                            base.toMutableList().apply {
+                                                val tmp = this[from]
+                                                this[from] = this[to]
+                                                this[to] = tmp
+                                            }
+                                        } else base
                                         draggingIdState.value = null
                                         dragOffsetPxState.value = Offset.Zero
+                                        dragStartRectState.value = null
+                                        hoverIndexState.intValue = -1
+                                        onDragFinish(finalDraft)
+                                    }
+                                },
+                                onDragCancel = {
+                                    if (draggingIdState.value == item.id) {
+                                        draggingIdState.value = null
+                                        dragOffsetPxState.value = Offset.Zero
+                                        dragStartRectState.value = null
+                                        hoverIndexState.intValue = -1
                                     }
                                 }
                             )
@@ -356,7 +424,7 @@ private fun HomeWidgetGrid(
                             Modifier.align(Alignment.TopEnd).padding(4.dp).size(24.dp)
                                 .clip(AppShapes.pill)
                                 .background(MiuixTheme.colorScheme.error.copy(alpha = 0.12f))
-                                .clickable { onChange(draft.filter { it.id != item.id }) },
+                                .clickable { onRemove(draft.filter { it.id != item.id }) },
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(

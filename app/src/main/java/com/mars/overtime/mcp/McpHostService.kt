@@ -58,8 +58,8 @@ import java.util.concurrent.ConcurrentHashMap
  *  - `DELETE /mcp` 终止会话。
  *
  * 实现的 MCP 方法：`initialize` / `ping` / `tools/list` / `tools/call`，
- * 暴露的工具：add_overtime_record、query_overtime_records、delete_overtime_record、
- * get_monthly_stats、get_yearly_stats。
+ * 暴露的工具：overtime_add、overtime_query、overtime_delete、
+ * overtime_stats_month、overtime_stats_year。
  */
 class McpHostService : Service() {
     private var server: EmbeddedServer<*, *>? = null
@@ -359,7 +359,7 @@ class McpHostService : Service() {
     private fun toolsList(): JsonObject = JsonObject().apply {
         add("tools", JsonArray().apply {
             add(toolSpec(
-                name = "add_overtime_record",
+                name = "overtime_add",
                 description = "添加一条加班或请假记录。参数 date(YYYY-MM-DD)、type(WORKDAY/WEEKEND/HOLIDAY)、" +
                     "durationHours(加班小时数，0.5为梯度)、note(可选)、isLeave(是否为请假)、leaveHours(请假小时数，仅 4 或 8，默认 4)。" +
                     "加班时长上限与 App 内一致：工作日最多 8H，休息日/节假日最多 12H，超出部分自动压到上限。" +
@@ -375,7 +375,7 @@ class McpHostService : Service() {
                 )
             ))
             add(toolSpec(
-                name = "query_overtime_records",
+                name = "overtime_query",
                 description = "查询加班记录，可按类型过滤。返回记录列表（含 id，可用于删除）。",
                 required = emptyList(),
                 properties = mapOf(
@@ -383,8 +383,8 @@ class McpHostService : Service() {
                 )
             ))
             add(toolSpec(
-                name = "delete_overtime_record",
-                description = "删除加班/请假记录。优先提供 id 精确删除（可从 query_overtime_records 获取）；" +
+                name = "overtime_delete",
+                description = "删除加班/请假记录。优先提供 id 精确删除（可从 overtime_query 获取）；" +
                     "也可以只给 date(YYYY-MM-DD) 按日期删除，配合 type 可选过滤。" +
                     "按日期匹配到多条且未指定 type 时不执行删除，返回候选列表（含 id）等待确认，避免误删。",
                 required = emptyList(),
@@ -395,14 +395,14 @@ class McpHostService : Service() {
                 )
             ))
             add(toolSpec(
-                name = "get_monthly_stats",
-                description = "获取指定月份的加班统计：总时长、加班薪资、记录数、各类别时长。",
+                name = "overtime_stats_month",
+                description = "获取指定月份的加班统计：总时长、预估薪资、记录数、各类别时长。",
                 required = listOf("month"),
                 properties = mapOf("month" to schema("string", "月份，格式 YYYY-MM"))
             ))
             add(toolSpec(
-                name = "get_yearly_stats",
-                description = "获取指定年份的加班年度统计：总时长、加班薪资、记录数与各类别时长。",
+                name = "overtime_stats_year",
+                description = "获取指定年份的加班年度统计：总时长、预估薪资、记录数与各类别时长。",
                 required = listOf("year"),
                 properties = mapOf("year" to schema("string", "年份，格式 YYYY"))
             ))
@@ -415,11 +415,11 @@ class McpHostService : Service() {
             ?: throw RpcException(CODE_INVALID_PARAMS, "Missing tool name")
         val arguments = obj.get("arguments")?.takeIf { it.isJsonObject }?.asJsonObject ?: JsonObject()
         return when (name) {
-            "add_overtime_record" -> callAddOvertime(arguments, context)
-            "query_overtime_records" -> callQuery(arguments, context)
-            "delete_overtime_record" -> callDeleteRecord(arguments, context)
-            "get_monthly_stats" -> callMonthlyStats(arguments, context)
-            "get_yearly_stats" -> callYearlyStats(arguments, context)
+            "overtime_add" -> callAddOvertime(arguments, context)
+            "overtime_query" -> callQuery(arguments, context)
+            "overtime_delete" -> callDeleteRecord(arguments, context)
+            "overtime_stats_month" -> callMonthlyStats(arguments, context)
+            "overtime_stats_year" -> callYearlyStats(arguments, context)
             else -> throw RpcException(CODE_METHOD_NOT_FOUND, "Unknown tool: $name")
         }
     }
@@ -752,11 +752,11 @@ class McpHostService : Service() {
          */
         const val TOOL_SUMMARY =
             "可用工具：\n" +
-                "add_overtime_record（添加加班/请假记录）\n" +
-                "query_overtime_records（查询记录）\n" +
-                "delete_overtime_record（删除记录）\n" +
-                "get_monthly_stats（月度统计）\n" +
-                "get_yearly_stats（年度统计）"
+                "overtime_add（添加加班/请假记录）\n" +
+                "overtime_query（查询记录）\n" +
+                "overtime_delete（删除记录）\n" +
+                "overtime_stats_month（月度统计）\n" +
+                "overtime_stats_year（年度统计）"
 
         private const val CODE_PARSE_ERROR = -32700
         private const val CODE_INVALID_REQUEST = -32600

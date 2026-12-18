@@ -420,7 +420,9 @@ fun RecordsPage(
                         typeColorWorkday = typeColorWorkday,
                         typeColorWeekend = typeColorWeekend,
                         typeColorHoliday = typeColorHoliday,
-                        onClick = { navController.navigate("edit_record/${record.id}") },
+                        onClick = {
+                            navController.navigate("edit_record/${record.id}")
+                        },
                         onDelete = {
                             if (deleteConfirmEnabled) {
                                 selectedRecord = record
@@ -579,7 +581,7 @@ private fun RecordCard(
                             shape = AppShapes.radiusSm
                         ) {
                             Text(
-                                text = "扣薪",
+                                text = "扣款",
                                 style = MiuixTheme.textStyles.footnote1,
                                 color = MiuixTheme.colorScheme.error,
                                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)

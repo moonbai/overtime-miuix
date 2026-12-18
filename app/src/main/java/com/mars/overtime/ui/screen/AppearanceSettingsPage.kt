@@ -209,7 +209,7 @@ fun AppearanceSettingsPage(
                 }
                 SettingsSwitchItem(
                     title = "快速提报模式",
-                    summary = "首页显示一键记录",
+                    summary = "开启后点加号一键提报、长按进完整录入；关闭时相反",
                     checked = quickSubmit,
                     onCheckedChange = { scope.launch { settingsRepository.setQuickSubmit(it) } }
                 )

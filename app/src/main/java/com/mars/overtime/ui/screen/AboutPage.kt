@@ -193,7 +193,7 @@ fun AboutPage(navController: NavHostController) {
     // 复用设置页统一骨架（返回栏 + Snackbar + 16dp 页面留白 + 12dp 分组间距），
     // 让「关于」与所有二级设置页共享同一套视觉规范。
     SettingsScreen(
-        title = "关于",
+        title = "关于应用",
         onBack = { navController.popBackStack() },
         // 弹窗必须经 dialogs 挂进 Scaffold 的 content，OverlayDialog 才能找到 popup 宿主
         dialogs = {
@@ -275,9 +275,9 @@ fun AboutPage(navController: NavHostController) {
 
         // 应用简介：归入标准分组容器，标题与卡片由 SettingsGroup 统一定义
         item {
-            SettingsGroup(title = "关于应用") {
+            SettingsGroup(title = "应用简介") {
                 Text(
-                    text = "简洁实用的加班记录与薪资计算工具，支持本地记录、多渠道推送、云端备份、日历同步、智能识别与薪资自动计算。",
+                    text = "简洁实用的加班记录工具，支持本地记录、多渠道推送、云端备份、日历同步、智能识别与薪资自动计算。",
                     style = MiuixTheme.textStyles.body2,
                     color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                     modifier = Modifier.padding(
@@ -300,7 +300,7 @@ fun AboutPage(navController: NavHostController) {
 
         // 开发者 & 操作：与设置首页一致的 SettingsActionItem 跳转行
         item {
-            SettingsGroup(title = "关于") {
+            SettingsGroup(title = "更多信息") {
                 SettingsActionItem(
                     title = "作者",
                     summary = "Mars",

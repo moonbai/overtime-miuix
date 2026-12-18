@@ -154,24 +154,24 @@ fun PushSettingsPage(
                         "dingtalk" -> PushConfigFields(
                             listOf(
                                 TextFieldState("Webhook 地址", dingtalkText) { dingtalkText = it; scope.launch { settingsRepository.setPushDingTalk(it) } },
-                                TextFieldState("加签密钥(可选)", dingtalkSecretText) { dingtalkSecretText = it; scope.launch { settingsRepository.setPushDingTalkSecret(it) } }
+                                TextFieldState("加签密钥（可选）", dingtalkSecretText) { dingtalkSecretText = it; scope.launch { settingsRepository.setPushDingTalkSecret(it) } }
                             )
                         )
                         "feishu" -> PushConfigFields(
                             listOf(
                                 TextFieldState("Webhook 地址", feishuText) { feishuText = it; scope.launch { settingsRepository.setPushFeishu(it) } },
-                                TextFieldState("签名密钥(可选)", feishuSecretText) { feishuSecretText = it; scope.launch { settingsRepository.setPushFeishuSecret(it) } }
+                                TextFieldState("签名密钥（可选）", feishuSecretText) { feishuSecretText = it; scope.launch { settingsRepository.setPushFeishuSecret(it) } }
                             )
                         )
                         "wecom" -> PushConfigFields(
                             listOf(
                                 TextFieldState("Webhook 地址", wecomText) { wecomText = it; scope.launch { settingsRepository.setPushWeCom(it) } },
-                                TextFieldState("加签密钥(可选)", wecomSecretText) { wecomSecretText = it; scope.launch { settingsRepository.setPushWeComSecret(it) } }
+                                TextFieldState("加签密钥（可选）", wecomSecretText) { wecomSecretText = it; scope.launch { settingsRepository.setPushWeComSecret(it) } }
                             )
                         )
                         "wxpusher" -> PushConfigFields(
                             listOf(
-                                TextFieldState("API 地址(含 token)", wxpusherText) { wxpusherText = it; scope.launch { settingsRepository.setPushWxPusher(it) } }
+                                TextFieldState("API 地址（含 token）", wxpusherText) { wxpusherText = it; scope.launch { settingsRepository.setPushWxPusher(it) } }
                             )
                         )
                         "telegram" -> PushConfigFields(
@@ -183,13 +183,13 @@ fun PushSettingsPage(
                         "discord" -> PushConfigFields(
                             listOf(
                                 TextFieldState("Webhook 地址", discordText) { discordText = it; scope.launch { settingsRepository.setPushDiscord(it) } },
-                                TextFieldState("显示名称(可选)", discordUsernameText) { discordUsernameText = it; scope.launch { settingsRepository.setPushDiscordUsername(it) } }
+                                TextFieldState("显示名称（可选）", discordUsernameText) { discordUsernameText = it; scope.launch { settingsRepository.setPushDiscordUsername(it) } }
                             )
                         )
                         "custom" -> PushConfigFields(
                             listOf(
                                 TextFieldState("请求地址", customText) { customText = it; scope.launch { settingsRepository.setPushCustom(it) } },
-                                TextFieldState("自定义请求头(每行 Header: Value)", customHeadersText) { customHeadersText = it; scope.launch { settingsRepository.setPushCustomHeaders(it) } }
+                                TextFieldState("自定义请求头（每行 Header: Value）", customHeadersText) { customHeadersText = it; scope.launch { settingsRepository.setPushCustomHeaders(it) } }
                             )
                         )
                     }

@@ -455,7 +455,7 @@ fun QuickSubmitSheet(
                     colors = ButtonDefaults.buttonColorsPrimary(),
                     modifier = Modifier.weight(1f)
                 ) {
-                    Text(if (saving) "提交中..." else "提交")
+                    Text(if (saving) "提交中…" else "提交")
                 }
             }
             Spacer(modifier = Modifier.height(8.dp))

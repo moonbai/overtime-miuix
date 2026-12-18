@@ -104,7 +104,7 @@ data class PushPayload(
         append(if (recordMode == "请假") "请假时长：" else "加班时长：")
             .append(SalaryCalculator.formatHours(hours)).append('\n')
         append("小时薪资：").append(num(hourlySalary)).append('\n')
-        append("加班费：").append(num(amount)).append('\n')
+        append("预估薪资：").append(num(amount)).append('\n')
         append("倍数：").append(num(rate)).append('\n')
         append("记录模式：").append(recordMode).append('\n')
         if (recordMode == "请假") {

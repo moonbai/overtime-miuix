@@ -624,7 +624,7 @@ val HomeWidgetIds = setOf(
     // 本月概览（1x1）
     "month_hours", "month_salary", "month_count", "avg_daily", "avg_record",
     "max_single", "max_daily", "streak_days", "week_hours", "week_salary",
-    "last_month_hours", "year_total", "year_count", "month_leave", "latest_record",
+    "last_month_hours", "last_month_salary", "year_total", "year_count", "month_leave", "latest_record",
     // 类型分项（1x1）
     "type_workday", "type_weekend", "type_holiday",
     // 趋势图表（2x1）

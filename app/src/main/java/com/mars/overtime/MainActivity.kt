@@ -790,6 +790,7 @@ fun MainNavHost(
             PageSnackbarScope {
                 HomeWidgetsSettingsPage(
                     navController = navController,
+                    repository = repository,
                     settingsRepository = settingsRepository
                 )
             }

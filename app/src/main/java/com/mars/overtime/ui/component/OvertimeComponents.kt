@@ -1,19 +1,33 @@
 package com.mars.overtime.ui.component
 
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
 import com.mars.overtime.ui.theme.AppBody1Medium
 import com.mars.overtime.ui.theme.AppTitle3Semibold
 import top.yukonga.miuix.kmp.basic.Button
@@ -21,6 +35,7 @@ import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.FloatingActionButton
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.SmallTitle
+import top.yukonga.miuix.kmp.basic.Surface
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.extended.Add
@@ -93,11 +108,19 @@ fun AppConfirmFab(onClick: () -> Unit, modifier: Modifier = Modifier) {
 
 /**
  * 首页悬浮操作按钮：统一为单层实心强调色，形状/尺寸/图标全部走令牌层。
- * 快速提报模式下提供「添加 / 快速提报」两个按钮，否则为单个圆形按钮。
+ * 始终单个圆形加号，单击与长按分别对应「普通提报 / 快速提报」两种入口，
+ * 映射随「快速提报模式」开关反转：
+ * - 开启快速提报：单击 → 快速提报，长按 → 普通提报；
+ * - 关闭快速提报：单击 → 普通提报，长按 → 快速提报。
+ * 即长按永远触发「非默认」的另一种提报，两种入口在任意开关状态下都可直达。
  *
- * 旧实现在 FAB 外套了一层 CircleShape 毛玻璃，与 MiuiX FAB 默认容器叠加成
- * 「半透明大圆 + 深色多边形」双层脏效果；现统一为单层实心，图标前景色按容器对比度取值。
+ * 实现要点（长按失效的根治）：MiuiX FloatingActionButton 强制 onClick，内部 Surface 必挂
+ * 一层 clickable 消费手势；任何叠加在外层的 pointerInput/detectTapGestures 都会因嵌套竞争
+ * 收不到 onLongPress。因此这里改用「无 onClick 的 Surface 自绘视觉 + combinedClickable 单一
+ * 手势入口」——单击与长按由同一个处理器接管，不再有嵌套消费，长按稳定触发；触发时附加
+ * 系统震动 + 图标脉冲给出明确反馈。
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun AppFab(
     quickSubmit: Boolean,
@@ -105,62 +128,64 @@ fun AppFab(
     onQuickSubmit: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    if (quickSubmit) {
-        Row(
-            modifier = modifier,
-            horizontalArrangement = Arrangement.spacedBy(AppDimens.fabExtendedTextGap),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            FloatingActionButton(
-                onClick = onAddRecord,
-                shape = AppShapes.pill,
-                containerColor = MiuixTheme.colorScheme.secondaryContainer,
-                modifier = Modifier.size(AppDimens.fabSize)
-            ) {
-                Icon(
-                    MiuixIcons.Add,
-                    contentDescription = "添加记录",
-                    tint = MiuixTheme.colorScheme.onSecondaryContainer,
-                    modifier = Modifier.size(AppIconSize.md)
-                )
-            }
-            FloatingActionButton(
-                onClick = onQuickSubmit,
-                shape = AppShapes.fab,
-                containerColor = MiuixTheme.colorScheme.primary,
-                modifier = Modifier.height(AppDimens.fabSize)
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.padding(horizontal = AppDimens.fabExtendedHorizontal)
-                ) {
-                    Icon(
-                        MiuixIcons.Album,
-                        contentDescription = null,
-                        tint = MiuixTheme.colorScheme.onPrimary,
-                        modifier = Modifier.size(AppIconSize.sm)
-                    )
-                    Spacer(modifier = Modifier.width(AppDimens.fabExtendedTextGap))
-                    Text(
-                        text = "快速提报",
-                        color = MiuixTheme.colorScheme.onPrimary,
-                        style = AppBody1Medium()
-                    )
-                }
-            }
+    val hapticFeedback = LocalHapticFeedback.current
+    val scope = rememberCoroutineScope()
+
+    // 图标脉冲：长按触发后短暂放大，配合震动提示用户「已识别长按」
+    var longPressPulse by remember { mutableStateOf(false) }
+    LaunchedEffect(longPressPulse) {
+        if (longPressPulse) {
+            delay(220)
+            longPressPulse = false
         }
-    } else {
-        FloatingActionButton(
-            onClick = onAddRecord,
-            shape = AppShapes.pill,
-            containerColor = MiuixTheme.colorScheme.primary,
-            modifier = Modifier.size(AppDimens.fabSize)
+    }
+    val iconScale by animateFloatAsState(
+        targetValue = if (longPressPulse) 1.22f else 1f,
+        animationSpec = tween(durationMillis = 120),
+        label = "FabLongPressPulse"
+    )
+
+    // 单击 = 默认入口，长按 = 另一种入口；映射随快速提报开关反转。
+    // 开启：单击快速提报、长按普通提报；关闭：单击普通提报、长按快速提报。
+    val primaryAction = if (quickSubmit) onQuickSubmit else onAddRecord
+    val secondaryAction = if (quickSubmit) onAddRecord else onQuickSubmit
+    // 唯一手势入口：combinedClickable 同时处理单击与长按，内部互斥，无嵌套消费问题。
+    val clickableModifier = Modifier.combinedClickable(
+        onClick = primaryAction,
+        onLongClick = {
+            longPressPulse = true
+            scope.launch {
+                hapticFeedback.performHapticFeedback(HapticFeedbackType.LongPress)
+            }
+            secondaryAction()
+        }
+    )
+
+    // 用无 onClick 的 Surface 画视觉（不挂内部 clickable），手势全部交给 clickableModifier。
+    // 手势层必须放在 Surface 的 clip 之内：combinedClickable 默认 ripple 是矩形，
+    // 若挂在 Surface 外层会被画成方形；放进 content 后被 pill 裁剪，波纹即为圆形。
+    Surface(
+        modifier = modifier,
+        shape = AppShapes.pill,
+        color = MiuixTheme.colorScheme.primary,
+        shadowElevation = 4.dp
+    ) {
+        Box(
+            modifier = Modifier
+                .size(AppDimens.fabSize)
+                .then(clickableModifier),
+            contentAlignment = Alignment.Center
         ) {
             Icon(
                 MiuixIcons.Add,
-                contentDescription = "添加记录",
+                contentDescription = if (quickSubmit) "快速提报，长按添加记录" else "添加记录，长按快速提报",
                 tint = MiuixTheme.colorScheme.onPrimary,
-                modifier = Modifier.size(AppIconSize.md)
+                modifier = Modifier
+                    .size(AppIconSize.md)
+                    .graphicsLayer {
+                        scaleX = iconScale
+                        scaleY = iconScale
+                    }
             )
         }
     }

@@ -363,7 +363,7 @@ fun AddEditRecordPage(
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         Text(
-                            text = if (isLeave) "预计扣减" else "加班薪资",
+                            text = if (isLeave) "预计扣款" else "预估薪资",
                             style = MiuixTheme.textStyles.body2,
                             color = MiuixTheme.colorScheme.onSurfaceVariantSummary
                         )
