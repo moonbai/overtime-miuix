@@ -19,6 +19,7 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import kotlinx.coroutines.launch
 import androidx.compose.ui.text.font.FontWeight
@@ -248,13 +249,16 @@ private fun HomeWidgetGrid(
     val gap = AppDimens.groupSpacing
     val cellH = CELL_HEIGHT
     BoxWithConstraints(modifier.fillMaxWidth()) {
-        val cellW = (maxWidth - gap) / GRID_COLUMNS
+        // 横屏 / 宽屏按实际窗口宽度自动扩为 4 列，使 1x1 卡片保持接近手机竖屏的
+        // ~160×128dp 比例；竖屏手机与分屏小窗仍为 2 列，持久化顺序不变。
+        val columns = if (maxWidth >= AppDimens.wideGridThreshold) GRID_COLUMNS * 2 else GRID_COLUMNS
+        val cellW = (maxWidth - gap * (columns - 1)) / columns
         // 拖动期间用「冻结的快照」排版，draft 的交换只在松手时发生。
         // 否则 packGrid 的首次适配会在拖动中整表重排，导致其它卡片跟着跳动。
         val frozenDraftState = remember { mutableStateOf(draft) }
         val isDragging = draggingIdState.value != null
         val layout = if (isDragging) frozenDraftState.value else draft
-        val cells = remember(layout) { packGrid(layout) }
+        val cells = remember(layout, columns) { packGrid(layout, columns) }
         // 2x2 大图卡独占整行并额外加高：它下方的所有行整体下移相同高度，
         // 保证卡片不重叠、容器高度正确，拖拽命中测试也按新矩形计算。
         val largeEndRows = remember(cells) {
@@ -262,7 +266,7 @@ private fun HomeWidgetGrid(
         }
         fun extraBefore(row: Int): Dp =
             (AppDimens.widgetLargeExtraHeight.value * largeEndRows.count { it <= row }).dp
-        val rects = remember(layout, cellW) {
+        val rects = remember(layout, cellW, columns) {
             cells.map { c ->
                 RectDp(
                     x = (cellW + gap) * c.col,
@@ -611,21 +615,31 @@ private fun StatItem(label: String, value: String) {
  */
 @Composable
 private fun HomeEmptyState(onAdd: () -> Unit) {
+    // 横屏可用高度通常不足 400dp：156dp 插画 + 48dp 上下留白会把「添加记录」按钮
+    // 顶出首屏，因此切换为紧凑插画，保证主操作在横屏首屏可见。
+    val configuration = LocalConfiguration.current
+    val compactLandscape = configuration.screenWidthDp > configuration.screenHeightDp &&
+        configuration.screenHeightDp < AppDimens.compactHeightThreshold.value
+    val canvasSize = if (compactLandscape) 88.dp else AppDimens.emptyCanvas
+    val circleSize = if (compactLandscape) 78.dp else AppDimens.emptyCircle
+    val dotLarge = if (compactLandscape) 24.dp else AppDimens.emptyDotLarge
+    val dotSmall = if (compactLandscape) 18.dp else AppDimens.emptyDotSmall
+    val iconSize = if (compactLandscape) 38.dp else AppDimens.emptyIcon
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 48.dp),
+            .padding(vertical = if (compactLandscape) AppDimens.spaceMd else 48.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+        verticalArrangement = Arrangement.spacedBy(if (compactLandscape) AppDimens.spaceXs else AppDimens.spaceMd)
     ) {
         Box(
-            modifier = Modifier.size(156.dp),
+            modifier = Modifier.size(canvasSize),
             contentAlignment = Alignment.Center
         ) {
             // 主圆（淡色容器）
             Box(
                 modifier = Modifier
-                    .size(140.dp)
+                    .size(circleSize)
                     .clip(AppShapes.pill)
                     .background(MiuixTheme.colorScheme.surfaceContainer.copy(alpha = 0.7f))
             )
@@ -633,8 +647,8 @@ private fun HomeEmptyState(onAdd: () -> Unit) {
             Box(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
-                    .size(42.dp)
-                    .offset(x = 10.dp, y = (-8).dp)
+                    .size(dotLarge)
+                    .offset(x = AppDimens.spaceXs, y = (-AppDimens.spaceXs))
                     .clip(AppShapes.pill)
                     .background(MiuixTheme.colorScheme.primary.copy(alpha = 0.12f))
             )
@@ -642,8 +656,8 @@ private fun HomeEmptyState(onAdd: () -> Unit) {
             Box(
                 modifier = Modifier
                     .align(Alignment.BottomStart)
-                    .size(30.dp)
-                    .offset(x = (-12).dp, y = 10.dp)
+                    .size(dotSmall)
+                    .offset(x = (-AppDimens.spaceSm), y = AppDimens.spaceXs)
                     .clip(AppShapes.pill)
                     .background(MiuixTheme.colorScheme.secondaryContainer.copy(alpha = 0.9f))
             )
@@ -652,7 +666,7 @@ private fun HomeEmptyState(onAdd: () -> Unit) {
                 MiuixIcons.Alarm,
                 contentDescription = null,
                 tint = MiuixTheme.colorScheme.primary,
-                modifier = Modifier.size(64.dp)
+                modifier = Modifier.size(iconSize)
             )
         }
         Text(

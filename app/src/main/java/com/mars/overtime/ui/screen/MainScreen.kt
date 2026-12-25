@@ -13,6 +13,7 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
@@ -34,6 +35,8 @@ import androidx.navigation.NavHostController
 import com.mars.overtime.data.repository.OvertimeRepository
 import com.mars.overtime.data.repository.SettingsRepository
 import com.mars.overtime.ui.component.AppFab
+import com.mars.overtime.ui.component.AppTopBar
+import com.mars.overtime.ui.component.AppTopBarIconButton
 import com.mars.overtime.ui.component.LocalFabAnchor
 import com.mars.overtime.ui.component.LocalRecords
 import com.mars.overtime.ui.snackbar.LocalSnackbarHostState
@@ -43,6 +46,7 @@ import com.mars.overtime.ui.theme.AppIconSize
 import com.mars.overtime.ui.theme.AppShapes
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.*
+import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import com.mars.overtime.util.rememberBlurEnabled
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
@@ -119,6 +123,8 @@ fun MainScreen(
     // 悬浮/普通底栏的高斯模糊背景层：捕获页面内容作为毛玻璃源
     val navBackdrop = rememberLayerBackdrop()
     val snackbarHostState = LocalSnackbarHostState.current
+    // MIUIX 顶栏滚动联动：大标题随内容滚动折叠，背景带随滚动增强
+    val scrollBehavior = MiuixScrollBehavior()
 
     // 系统导航栏（手势条）底部安全间距，避免底栏被遮挡
     val navBarInset = WindowInsets.navigationBars
@@ -149,45 +155,43 @@ fun MainScreen(
     val snackbarLift = AppDimens.spaceXs +
         (if (useFloatingNav) navBarInset + floatingBarOffset + floatingBarHeight else 0.dp)
 
+    val currentTabTitle = when (selectedTab) {
+        0 -> "首页"
+        1 -> "记录"
+        2 -> "统计"
+        else -> "设置"
+    }
+
     Scaffold(
+        // 横屏下把侧边刘海 / 导航栏纳入 contentWindowInsets，避免 FAB 与悬浮底栏被遮挡
+        contentWindowInsets = WindowInsets.systemBars.union(WindowInsets.displayCutout),
         snackbarHost = {
-            SnackbarHost(
-                snackbarHostState,
-                modifier = Modifier
-                    .padding(bottom = snackbarLift)
-                    .padding(end = AppDimens.snackbarEndReserve),
-                content = { data ->
-                    Snackbar(
-                        data,
-                        modifier = Modifier.widthIn(max = AppDimens.snackbarMaxWidth)
-                    )
-                }
-            )
-        },
-        topBar = {
-            // 顶栏高斯模糊：内容层延伸到顶栏背后作为毛玻璃采样源，blurSupported 为 false
-            // 或设备不支持运行时 shader 时回退到不透明 surface，保证标题始终可读。
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .textureBlur(
-                        backdrop = navBackdrop,
-                        shape = AppShapes.radiusZero,
-                        blurRadius = 40f,
-                        enabled = blurSupported
-                    )
-            ) {
-                SmallTopAppBar(
-                    title = when (selectedTab) {
-                        0 -> "首页"
-                        1 -> "记录"
-                        2 -> "统计"
-                        else -> "设置"
-                    },
-                    color = if (blurSupported) Color.Transparent
-                    else MiuixTheme.colorScheme.surface
+            // 横屏时提示条同样收敛在内容列内居中，避免飘到屏幕最左/最右
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
+                SnackbarHost(
+                    snackbarHostState,
+                    modifier = Modifier
+                        .widthIn(max = AppDimens.contentMaxWidth)
+                        .padding(bottom = snackbarLift)
+                        .padding(end = AppDimens.snackbarEndReserve),
+                    content = { data ->
+                        Snackbar(
+                            data,
+                            modifier = Modifier.widthIn(max = AppDimens.snackbarMaxWidth)
+                        )
+                    }
                 )
             }
+        },
+        topBar = {
+            AppTopBar(
+                title = currentTabTitle,
+                largeTitle = currentTabTitle,
+                scrollBehavior = scrollBehavior,
+                isContentScrolled = scrollBehavior.state.contentOffset < -1f,
+                backdrop = navBackdrop,
+                blurSupported = blurSupported
+            )
         },
         // 普通底栏：高斯模糊背景
         bottomBar = {
@@ -251,7 +255,6 @@ fun MainScreen(
         // 两页共用同一个测量值，确认按钮才能落在与加号完全相同的屏幕坐标。
         val activeFabBottom = if (useFloatingNav) floatingFabBottom else normalFabBottom
         val fabAnchor = LocalFabAnchor.current
-        SideEffect { fabAnchor.bottom = activeFabBottom }
 
         // 内容层不再用 Scaffold 的 top/bottom padding 把列表夹在两栏之间：
         // 否则顶栏/底栏背后没有内容可采样，textureBlur 只能模糊到一片空白，
@@ -268,14 +271,34 @@ fun MainScreen(
             end = paddingValues.calculateEndPadding(LocalLayoutDirection.current)
         )
 
-        Box(modifier = Modifier.fillMaxSize()) {
-            // 页面内容层（同时作为顶栏 / 底栏 / FAB 毛玻璃的背景源）
+        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+            // 横屏 / 平板下 FAB 横向对齐居中内容列的右边缘，不与内容列脱节
+            val endInset = paddingValues.calculateEndPadding(LocalLayoutDirection.current)
+            val activeFabEnd = if (maxWidth > AppDimens.contentMaxWidth) {
+                (maxWidth - AppDimens.contentMaxWidth) / 2 + AppDimens.pageHorizontal + endInset
+            } else {
+                AppDimens.pageHorizontal + endInset
+            }
+            SideEffect {
+                fabAnchor.bottom = activeFabBottom
+                fabAnchor.end = activeFabEnd
+            }
+
+            // 页面内容层（铺满整屏，同时作为顶栏 / 底栏 / FAB 毛玻璃的采样源）
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .layerBackdrop(navBackdrop)
-                    .padding(contentPadding)
+                    .nestedScroll(scrollBehavior.nestedScrollConnection)
             ) {
+                // 内容列限宽居中：竖屏手机不受影响，横屏不再把卡片拉成超宽长条
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .fillMaxSize()
+                        .padding(contentPadding)
+                        .widthIn(max = AppDimens.contentMaxWidth)
+                ) {
                 when (selectedTab) {
                     0 -> HomePage(
                         navController = navController,
@@ -307,6 +330,7 @@ fun MainScreen(
                         bottomReserve = bottomReserve
                     )
                 }
+                }
             }
 
             // 悬浮底栏（叠加层）：自定义胶囊 + MIUIX 风格液态选中指示器
@@ -329,7 +353,9 @@ fun MainScreen(
                     // 悬浮底栏此前硬编码只画图标，导致外观设置里的「图标+文字」无效。
                     // 与普通底栏共用同一份 bottomBarStyle 判定，两种底栏表现一致。
                     showLabel = navMode == NavigationBarDisplayMode.IconAndText,
-                    modifier = Modifier.align(Alignment.BottomCenter)
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .widthIn(max = AppDimens.floatingNavMaxWidth)
                 )
 
                 // 悬浮模式首页 FAB：位于悬浮底栏上方；未添加任何记录时隐藏
@@ -337,7 +363,7 @@ fun MainScreen(
                     Box(
                         modifier = Modifier
                             .align(Alignment.BottomEnd)
-                            .padding(end = AppDimens.pageHorizontal, bottom = activeFabBottom)
+                            .padding(end = activeFabEnd, bottom = activeFabBottom)
                     ) {
                         AppFab(
                             quickSubmit = quickSubmit,

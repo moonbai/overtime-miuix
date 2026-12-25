@@ -55,24 +55,26 @@ import com.mars.overtime.ui.theme.AppShapes
  */
 
 /**
- * 「入口加号 FAB」在屏幕上的锚点（距屏幕底部的距离）。
+ * 「入口加号 FAB」在屏幕上的锚点（距屏幕底部与右侧的距离）。
  *
  * 用途：点击首页右下角加号进入「添加记录」后，确认按钮必须落在同一个屏幕坐标，
- * 手指不需要在两页之间移动。MainScreen 每次布局把「实际使用的 FAB 底部偏移」
+ * 手指不需要在两页之间移动。MainScreen 每次布局把「实际使用的 FAB 底部 / 右侧偏移」
  * 发布进来，AddEditRecordPage 读取它摆放确认按钮——两页共用同一个值，而不是
- * 各自按经验写死一个 dp（普通底栏/悬浮底栏/导航栏 inset 下都会算错）。
+ * 各自按经验写死一个 dp（普通底栏/悬浮底栏/导航栏 inset/横屏内容列对齐下都会算错）。
  *
- * 一致性判定标准：同一 BottomEnd 锚点 + 同一 end 边距（[AppDimens.pageHorizontal]）
- * + 同一 bottom 边距（本对象的值）+ 同一 [AppDimens.fabSize] 圆形尺寸。
+ * 一致性判定标准：同一 BottomEnd 锚点 + 同一 end 边距（本对象的 [end]）
+ * + 同一 bottom 边距（本对象的 [bottom]）+ 同一 [AppDimens.fabSize] 圆形尺寸。
  *
  * 状态放在 NavHost 上层，MainScreen 因导航被移出组合后值仍保留，
  * 直到下一次首页布局刷新。
  */
 @Stable
 class FabAnchorState(
-    initialBottom: Dp = AppDimens.navBarHeight + AppDimens.pageVertical
+    initialBottom: Dp = AppDimens.navBarHeight + AppDimens.pageVertical,
+    initialEnd: Dp = AppDimens.pageHorizontal
 ) {
     var bottom: Dp by mutableStateOf(initialBottom)
+    var end: Dp by mutableStateOf(initialEnd)
 }
 
 /** 兜底值仅在「未经过首页直接进入增改页」时生效（冷启动默认目的地仍是 main）。 */

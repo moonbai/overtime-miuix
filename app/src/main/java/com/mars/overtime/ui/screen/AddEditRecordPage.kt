@@ -7,6 +7,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.Layout
@@ -19,6 +20,8 @@ import com.mars.overtime.data.model.OvertimeType
 import com.mars.overtime.data.repository.OvertimeRepository
 import com.mars.overtime.data.repository.SettingsRepository
 import com.mars.overtime.ui.component.AppConfirmFab
+import com.mars.overtime.ui.component.AppTopBar
+import com.mars.overtime.ui.component.AppTopBarIconButton
 import com.mars.overtime.ui.component.LocalFabAnchor
 import com.mars.overtime.ui.snackbar.LocalSnackbarHostState
 import com.mars.overtime.ui.snackbar.showCustomToast
@@ -61,7 +64,9 @@ fun AddEditRecordPage(
     // 使「点加号 → 打开本页 → 确认」落在同一坐标，手指无需移动。
     // 旧位置为 MIUIX Scaffold 默认 FabPosition.End：右 12dp、底 12dp+inset、
     // 默认 60dp 直径，与入口加号（右 16dp、底 底栏高度+16dp、56dp）不一致。
-    val fabAnchorBottom = LocalFabAnchor.current.bottom
+    val fabAnchor = LocalFabAnchor.current
+    val fabAnchorBottom = fabAnchor.bottom
+    val fabAnchorEnd = fabAnchor.end
 
     val baseSalary by settingsRepository.baseSalary.collectAsState(initial = 2200.0)
     val workdayRate by settingsRepository.workdayRate.collectAsState(initial = 1.5)
@@ -308,28 +313,20 @@ fun AddEditRecordPage(
         modifier = Modifier
             .fillMaxSize()
             .background(MiuixTheme.colorScheme.background),
+        contentWindowInsets = WindowInsets.systemBars.union(WindowInsets.displayCutout),
         topBar = {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .textureBlur(
-                        backdrop = navBackdrop,
-                        shape = AppShapes.radiusZero,
-                        blurRadius = 40f,
-                        enabled = blurSupported
+            AppTopBar(
+                title = if (isEdit) "编辑记录" else "添加记录",
+                backdrop = navBackdrop,
+                blurSupported = blurSupported,
+                navigationIcon = {
+                    AppTopBarIconButton(
+                        icon = MiuixIcons.ChevronBackward,
+                        contentDescription = "返回",
+                        onClick = { navController.popBackStack() }
                     )
-            ) {
-                SmallTopAppBar(
-                    title = if (isEdit) "编辑记录" else "添加记录",
-                    navigationIcon = {
-                        IconButton(onClick = { navController.popBackStack() }) {
-                            Icon(MiuixIcons.ChevronBackward, contentDescription = "返回")
-                        }
-                    },
-                    color = if (blurSupported) Color.Transparent
-                    else MiuixTheme.colorScheme.surface
-                )
-            }
+                }
+            )
         },
         snackbarHost = { SnackbarHost(snackbarHostState) }
     ) { paddingValues ->
@@ -338,8 +335,20 @@ fun AddEditRecordPage(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .layerBackdrop(navBackdrop)
+                .layerBackdrop(navBackdrop),
+            contentAlignment = Alignment.TopCenter
         ) {
+            // 横屏 / 平板下内容列限宽居中，并避开侧边刘海与导航栏
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .fillMaxSize()
+                    .widthIn(max = AppDimens.contentMaxWidth)
+                    .padding(
+                        start = paddingValues.calculateStartPadding(LocalLayoutDirection.current),
+                        end = paddingValues.calculateEndPadding(LocalLayoutDirection.current)
+                    )
+            ) {
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
                 // 列表自己避让状态栏/顶栏/系统导航栏，内容仍延伸到顶栏背后供毛玻璃采样；
@@ -461,6 +470,7 @@ fun AddEditRecordPage(
                     )
                 }
             }
+            }
         }
 
         // 确认按钮：与首页「加号」FAB 同一屏幕坐标（同一锚点、同一 end 边距、同一 56dp 直径）。
@@ -469,7 +479,7 @@ fun AddEditRecordPage(
         Box(
             modifier = Modifier
                 .align(Alignment.BottomEnd)
-                .padding(end = AppDimens.pageHorizontal, bottom = fabAnchorBottom)
+                .padding(end = fabAnchorEnd, bottom = fabAnchorBottom)
         ) {
             AppConfirmFab(onClick = { performSave() })
         }

@@ -100,4 +100,18 @@ object AppDimens {
     val emptyDotLarge = 42.dp
     val emptyDotSmall = 30.dp
     val emptyIcon = 64.dp
+
+    // ── 横屏 / 平板自适应令牌 ──
+    /** 内容阅读列最大宽度：竖屏手机（<720dp）完全不受影响，横屏/平板下卡片不再被拉成超宽长条 */
+    val contentMaxWidth = 720.dp
+    /** 悬浮胶囊底栏最大宽度：横屏下不再横跨整屏 */
+    val floatingNavMaxWidth = 420.dp
+    /** 顶栏玻璃图标按钮直径（对齐 MIUIX GlassTopAppBarDefaults.ButtonSize） */
+    val topBarButtonSize = 44.dp
+    /** 首页小组件网格从 2 列扩为 4 列的窗口宽度阈值 */
+    val wideGridThreshold = 680.dp
+    /** 横屏低高度阈值：低于此高度时首页空状态与插画切换紧凑排布 */
+    val compactHeightThreshold = 520.dp
+    /** 快速提报弹窗内容最大宽度 */
+    val sheetContentMaxWidth = 480.dp
 }

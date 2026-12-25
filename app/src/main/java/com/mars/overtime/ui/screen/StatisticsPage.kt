@@ -10,6 +10,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -35,6 +36,8 @@ import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.extended.*
 import top.yukonga.miuix.kmp.overlay.OverlayDialog
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import com.mars.overtime.ui.component.AppTopBar
+import com.mars.overtime.ui.component.AppTopBarIconButton
 import com.mars.overtime.ui.theme.AppDimens
 import com.mars.overtime.ui.theme.AppFootnote1Bold
 import com.mars.overtime.ui.theme.AppFootnote1Medium
@@ -148,33 +151,24 @@ fun StatisticsDetailScreen(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(MiuixTheme.colorScheme.background)
+            .background(MiuixTheme.colorScheme.background),
+        contentAlignment = Alignment.TopCenter
     ) {
         Scaffold(
+            contentWindowInsets = WindowInsets.systemBars.union(WindowInsets.displayCutout),
             topBar = {
-                // 与主界面一致：内容层延伸到顶栏背后作为毛玻璃采样源；
-                // 不支持运行时 shader 时回退到不透明 surface，保证标题可读。
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .textureBlur(
-                            backdrop = navBackdrop,
-                            shape = AppShapes.radiusZero,
-                            blurRadius = 40f,
-                            enabled = blurSupported
+                AppTopBar(
+                    title = "统计",
+                    backdrop = navBackdrop,
+                    blurSupported = blurSupported,
+                    navigationIcon = {
+                        AppTopBarIconButton(
+                            icon = MiuixIcons.ChevronBackward,
+                            contentDescription = "返回",
+                            onClick = onBack
                         )
-                ) {
-                    SmallTopAppBar(
-                        title = "统计",
-                        navigationIcon = {
-                            IconButton(onClick = onBack) {
-                                Icon(MiuixIcons.ChevronBackward, contentDescription = "返回")
-                            }
-                        },
-                        color = if (blurSupported) Color.Transparent
-                        else MiuixTheme.colorScheme.surface
-                    )
-                }
+                    }
+                )
             },
             snackbarHost = { SnackbarHost(LocalSnackbarHostState.current) }
         ) { paddingValues ->
@@ -183,16 +177,28 @@ fun StatisticsDetailScreen(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .layerBackdrop(navBackdrop)
+                    .layerBackdrop(navBackdrop),
+                contentAlignment = Alignment.TopCenter
             ) {
-                StatisticsPage(
-                    navController = navController,
-                    repository = repository,
-                    settingsRepository = settingsRepository,
-                    initialMonth = initialMonth,
-                    topReserve = paddingValues.calculateTopPadding(),
-                    bottomReserve = paddingValues.calculateBottomPadding()
-                )
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .fillMaxSize()
+                        .widthIn(max = AppDimens.contentMaxWidth)
+                        .padding(
+                            start = paddingValues.calculateStartPadding(LocalLayoutDirection.current),
+                            end = paddingValues.calculateEndPadding(LocalLayoutDirection.current)
+                        )
+                ) {
+                    StatisticsPage(
+                        navController = navController,
+                        repository = repository,
+                        settingsRepository = settingsRepository,
+                        initialMonth = initialMonth,
+                        topReserve = paddingValues.calculateTopPadding(),
+                        bottomReserve = paddingValues.calculateBottomPadding()
+                    )
+                }
             }
         }
     }

@@ -9,6 +9,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -17,6 +18,8 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.mars.overtime.ui.component.AppTopBar
+import com.mars.overtime.ui.component.AppTopBarIconButton
 import com.mars.overtime.ui.snackbar.LocalSnackbarHostState
 import com.mars.overtime.ui.theme.AppDimens
 import com.mars.overtime.ui.theme.AppIconSize
@@ -79,14 +82,16 @@ fun SettingsList(
     modifier: Modifier = Modifier,
     topReserve: Dp = AppDimens.zero,
     bottomReserve: Dp = AppDimens.zero,
+    startReserve: Dp = AppDimens.zero,
+    endReserve: Dp = AppDimens.zero,
     content: LazyListScope.() -> Unit
 ) {
     LazyColumn(
-        modifier = modifier,
+        modifier = modifier.widthIn(max = AppDimens.contentMaxWidth),
         contentPadding = PaddingValues(
-            start = AppDimens.pageHorizontal,
+            start = AppDimens.pageHorizontal + startReserve,
             top = AppDimens.pageVertical + topReserve,
-            end = AppDimens.pageHorizontal,
+            end = AppDimens.pageHorizontal + endReserve,
             bottom = AppDimens.pageVertical + bottomReserve
         ),
         verticalArrangement = Arrangement.spacedBy(AppDimens.groupSpacing),
@@ -120,54 +125,39 @@ fun SettingsScreen(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(MiuixTheme.colorScheme.background)
+            .background(MiuixTheme.colorScheme.background),
+        contentAlignment = Alignment.TopCenter
     ) {
         Scaffold(
+            contentWindowInsets = WindowInsets.systemBars.union(WindowInsets.displayCutout),
             topBar = {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .textureBlur(
-                            backdrop = navBackdrop,
-                            shape = AppShapes.radiusZero,
-                            blurRadius = 40f,
-                            enabled = blurSupported
-                        )
-                ) {
-                    // 顶栏 scrim：内容层延伸到顶栏背后作为毛玻璃采样源，滚动时列表文字
-                    // （分组标题、卡片）会穿透透明顶栏，与模糊背景叠在一起显得脏乱。
-                    // 在毛玻璃之上叠一层半透明主题底色压住穿透内容，alpha 适中以保留通透感；
-                    // blurSupported=false 时顶栏已是实色 surface，无需叠加。
-                    if (blurSupported) {
-                        Box(
-                            Modifier
-                                .matchParentSize()
-                                .background(MiuixTheme.colorScheme.surface.copy(alpha = 0.72f))
+                AppTopBar(
+                    title = title,
+                    backdrop = navBackdrop,
+                    blurSupported = blurSupported,
+                    navigationIcon = {
+                        AppTopBarIconButton(
+                            icon = MiuixIcons.ChevronBackward,
+                            contentDescription = "返回",
+                            onClick = onBack
                         )
                     }
-                    SmallTopAppBar(
-                        title = title,
-                        navigationIcon = {
-                            IconButton(onClick = onBack) {
-                                Icon(MiuixIcons.ChevronBackward, contentDescription = "返回")
-                            }
-                        },
-                        color = if (blurSupported) Color.Transparent
-                        else MiuixTheme.colorScheme.surface
-                    )
-                }
+                )
             },
             snackbarHost = { SnackbarHost(snackbarHostState) }
         ) { paddingValues ->
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .layerBackdrop(navBackdrop)
+                    .layerBackdrop(navBackdrop),
+                contentAlignment = Alignment.TopCenter
             ) {
                 SettingsList(
                     modifier = Modifier.fillMaxSize(),
                     topReserve = paddingValues.calculateTopPadding(),
                     bottomReserve = bottomReserve + paddingValues.calculateBottomPadding(),
+                    startReserve = paddingValues.calculateStartPadding(LocalLayoutDirection.current),
+                    endReserve = paddingValues.calculateEndPadding(LocalLayoutDirection.current),
                     content = content
                 )
             }
