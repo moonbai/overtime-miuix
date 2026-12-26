@@ -26,6 +26,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
@@ -41,6 +42,7 @@ import com.mars.overtime.ui.theme.AppIconSize
 import com.mars.overtime.ui.theme.AppShapes
 import com.mars.overtime.util.rememberBlurEnabled
 import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.ScrollBehavior
 import top.yukonga.miuix.kmp.basic.SmallTopAppBar
 import top.yukonga.miuix.kmp.basic.Snackbar
@@ -215,6 +217,54 @@ class AppTopBarScrollObserver {
 @Composable
 fun rememberAppTopBarScrollObserver(): AppTopBarScrollObserver = remember {
     AppTopBarScrollObserver()
+}
+
+/**
+ * 统一的「低高度窗口」判定：横屏手机 / 分屏小窗使用紧凑小标题顶栏，
+ * 与主页、设置子页、统计详情页、增改记录页保持完全一致的口径。
+ */
+@Composable
+fun isCompactHeightTopBar(): Boolean =
+    LocalConfiguration.current.screenHeightDp < AppDimens.compactHeightThreshold.value
+
+/**
+ * 全 App 统一顶栏滚动控制器：保证主界面、设置首页与所有设置子页、统计详情页、
+ * 增改记录页的「大标题滚动折叠 + 渐变带滚动增强 + 矮屏紧凑小标题」行为完全一致。
+ *
+ * - 常规高度：绑定 [MiuixScrollBehavior]，启用大标题折叠，由 contentOffset 驱动背景带；
+ * - 低高度（横屏 / 分屏小窗）：固定紧凑小标题，切到只读 [AppTopBarScrollObserver]，
+ *   避免未绑定大标题高度限制时 nestedScroll 吞掉列表滚动。
+ */
+@Stable
+class AppTopBarScrollState internal constructor(
+    val compact: Boolean,
+    val scrollBehavior: ScrollBehavior,
+    private val observer: AppTopBarScrollObserver
+) {
+    val largeTitleEnabled: Boolean get() = !compact
+
+    val isScrolled: Boolean
+        get() = if (compact) observer.isScrolled else scrollBehavior.state.contentOffset < -1f
+
+    val nestedScrollConnection: NestedScrollConnection
+        get() = if (compact) observer.nestedScrollConnection else scrollBehavior.nestedScrollConnection
+
+    /** 切换页面 / tab 时复位折叠与背景带状态 */
+    fun reset() {
+        observer.reset()
+        scrollBehavior.state.contentOffset = 0f
+        scrollBehavior.state.heightOffset = 0f
+    }
+}
+
+@Composable
+fun rememberAppTopBarScrollState(): AppTopBarScrollState {
+    val compact = isCompactHeightTopBar()
+    val scrollBehavior = MiuixScrollBehavior()
+    val observer = rememberAppTopBarScrollObserver()
+    return remember(compact, scrollBehavior, observer) {
+        AppTopBarScrollState(compact, scrollBehavior, observer)
+    }
 }
 
 /** MIUIX GlassTopAppBar 同款 smootherstep 渐变带：顶部 0.90 → 底部 0。 */

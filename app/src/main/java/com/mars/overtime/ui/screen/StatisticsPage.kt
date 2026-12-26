@@ -40,7 +40,7 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 import com.mars.overtime.ui.component.AppSnackbarHost
 import com.mars.overtime.ui.component.AppTopBar
 import com.mars.overtime.ui.component.AppTopBarIconButton
-import com.mars.overtime.ui.component.rememberAppTopBarScrollObserver
+import com.mars.overtime.ui.component.rememberAppTopBarScrollState
 import com.mars.overtime.ui.theme.AppDimens
 import com.mars.overtime.ui.theme.AppFootnote1Bold
 import com.mars.overtime.ui.theme.AppFootnote1Medium
@@ -150,7 +150,7 @@ fun StatisticsDetailScreen(
 ) {
     val navBackdrop = rememberLayerBackdrop()
     val blurSupported = rememberBlurEnabled()
-    val topBarScroll = rememberAppTopBarScrollObserver()
+    val topBarScroll = rememberAppTopBarScrollState()
     // 窗口背景透明后，二级页需自己铺满主题背景（含状态栏区域），避免顶栏透出黑底
     Box(
         modifier = Modifier
@@ -163,6 +163,8 @@ fun StatisticsDetailScreen(
             topBar = {
                 AppTopBar(
                     title = "统计",
+                    largeTitle = if (topBarScroll.largeTitleEnabled) "统计" else null,
+                    scrollBehavior = if (topBarScroll.largeTitleEnabled) topBarScroll.scrollBehavior else null,
                     backdrop = navBackdrop,
                     blurSupported = blurSupported,
                     isContentScrolled = topBarScroll.isScrolled,

@@ -22,7 +22,7 @@ import androidx.compose.ui.unit.dp
 import com.mars.overtime.ui.component.AppSnackbarHost
 import com.mars.overtime.ui.component.AppTopBar
 import com.mars.overtime.ui.component.AppTopBarIconButton
-import com.mars.overtime.ui.component.rememberAppTopBarScrollObserver
+import com.mars.overtime.ui.component.rememberAppTopBarScrollState
 import com.mars.overtime.ui.snackbar.LocalSnackbarHostState
 import com.mars.overtime.ui.theme.AppDimens
 import com.mars.overtime.ui.theme.AppIconSize
@@ -125,7 +125,7 @@ fun SettingsScreen(
     // 不支持运行时 shader 时回退到不透明 surface，保证标题始终可读。
     val navBackdrop = rememberLayerBackdrop()
     val blurSupported = rememberBlurEnabled()
-    val topBarScroll = rememberAppTopBarScrollObserver()
+    val topBarScroll = rememberAppTopBarScrollState()
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -137,6 +137,8 @@ fun SettingsScreen(
             topBar = {
                 AppTopBar(
                     title = title,
+                    largeTitle = if (topBarScroll.largeTitleEnabled) title else null,
+                    scrollBehavior = if (topBarScroll.largeTitleEnabled) topBarScroll.scrollBehavior else null,
                     backdrop = navBackdrop,
                     blurSupported = blurSupported,
                     isContentScrolled = topBarScroll.isScrolled,

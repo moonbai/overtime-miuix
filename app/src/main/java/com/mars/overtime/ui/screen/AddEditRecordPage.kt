@@ -24,7 +24,7 @@ import com.mars.overtime.ui.component.AppConfirmFab
 import com.mars.overtime.ui.component.AppSnackbarHost
 import com.mars.overtime.ui.component.AppTopBar
 import com.mars.overtime.ui.component.AppTopBarIconButton
-import com.mars.overtime.ui.component.rememberAppTopBarScrollObserver
+import com.mars.overtime.ui.component.rememberAppTopBarScrollState
 import com.mars.overtime.ui.component.LocalFabAnchor
 import com.mars.overtime.ui.snackbar.LocalSnackbarHostState
 import com.mars.overtime.ui.snackbar.showCustomToast
@@ -312,7 +312,8 @@ fun AddEditRecordPage(
     // 窗口背景透明时由 Scaffold 自己铺满主题背景，避免深色下透出黑底。
     val navBackdrop = rememberLayerBackdrop()
     val blurSupported = rememberBlurEnabled()
-    val topBarScroll = rememberAppTopBarScrollObserver()
+    val topBarScroll = rememberAppTopBarScrollState()
+    val pageTitle = if (isEdit) "编辑记录" else "添加记录"
     Scaffold(
         modifier = Modifier
             .fillMaxSize()
@@ -320,7 +321,9 @@ fun AddEditRecordPage(
         contentWindowInsets = WindowInsets.systemBars.union(WindowInsets.displayCutout),
         topBar = {
             AppTopBar(
-                title = if (isEdit) "编辑记录" else "添加记录",
+                title = pageTitle,
+                largeTitle = if (topBarScroll.largeTitleEnabled) pageTitle else null,
+                scrollBehavior = if (topBarScroll.largeTitleEnabled) topBarScroll.scrollBehavior else null,
                 backdrop = navBackdrop,
                 blurSupported = blurSupported,
                 isContentScrolled = topBarScroll.isScrolled,

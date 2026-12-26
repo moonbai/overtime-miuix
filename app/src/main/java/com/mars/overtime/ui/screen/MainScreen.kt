@@ -38,7 +38,7 @@ import com.mars.overtime.ui.component.AppFab
 import com.mars.overtime.ui.component.AppSnackbarHost
 import com.mars.overtime.ui.component.AppTopBar
 import com.mars.overtime.ui.component.AppTopBarIconButton
-import com.mars.overtime.ui.component.rememberAppTopBarScrollObserver
+import com.mars.overtime.ui.component.rememberAppTopBarScrollState
 import com.mars.overtime.ui.component.LocalFabAnchor
 import com.mars.overtime.ui.component.LocalRecords
 import com.mars.overtime.ui.snackbar.LocalSnackbarHostState
@@ -76,10 +76,6 @@ fun MainScreen(
     val blurSupported = rememberBlurEnabled()
     // 横屏手机等低高度形态：顶栏固定为小标题（省去约 40dp 大标题空间，首屏多显示一行卡片）；
     // 折叠屏展开 / 平板 / 竖屏手机仍保持 MIUIX 大标题滚动折叠
-    val compactHeight = androidx.compose.ui.platform.LocalConfiguration.current
-        .screenHeightDp < AppDimens.compactHeightThreshold.value
-    // 矮屏使用只读滚动观察器：不消费滚动、不依赖大标题折叠高度，避免无界 heightOffset 吞掉列表滚动
-    val topBarScroll = rememberAppTopBarScrollObserver()
 
     // 首页是否存在记录：决定 FAB 是否显示。未添加任何记录时隐藏右下角 FAB，
     // 由首页空状态的主操作按钮承担「添加」入口，避免未记录时首页出现三个按钮；
@@ -131,15 +127,10 @@ fun MainScreen(
     // 悬浮/普通底栏的高斯模糊背景层：捕获页面内容作为毛玻璃源
     val navBackdrop = rememberLayerBackdrop()
     val snackbarHostState = LocalSnackbarHostState.current
-    // MIUIX 顶栏滚动联动：大标题随内容滚动折叠，背景带随滚动增强
-    val scrollBehavior = MiuixScrollBehavior()
+    // 全 App 统一顶栏滚动控制器：大标题折叠 + 背景带滚动感知 + 矮屏紧凑小标题
+    val topBarScroll = rememberAppTopBarScrollState()
     // 切换 tab 时复位顶栏折叠状态，避免把上一个 tab 的滚动位置带到新 tab
-    // （否则新 tab 明明在顶部，顶栏却因残留的 contentOffset 保持强遮罩/折叠态）
-    LaunchedEffect(selectedTab) {
-        scrollBehavior.state.contentOffset = 0f
-        scrollBehavior.state.heightOffset = 0f
-        topBarScroll.reset()
-    }
+    LaunchedEffect(selectedTab) { topBarScroll.reset() }
 
     // 系统导航栏（手势条）底部安全间距，避免底栏被遮挡
     val navBarInset = WindowInsets.navigationBars
@@ -191,10 +182,9 @@ fun MainScreen(
         topBar = {
             AppTopBar(
                 title = currentTabTitle,
-                largeTitle = if (compactHeight) null else currentTabTitle,
-                scrollBehavior = if (compactHeight) null else scrollBehavior,
-                isContentScrolled = if (compactHeight) topBarScroll.isScrolled
-                else scrollBehavior.state.contentOffset < -1f,
+                largeTitle = if (topBarScroll.largeTitleEnabled) currentTabTitle else null,
+                scrollBehavior = if (topBarScroll.largeTitleEnabled) topBarScroll.scrollBehavior else null,
+                isContentScrolled = topBarScroll.isScrolled,
                 backdrop = navBackdrop,
                 blurSupported = blurSupported
             )
@@ -297,10 +287,7 @@ fun MainScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .layerBackdrop(navBackdrop)
-                    .nestedScroll(
-                        if (compactHeight) topBarScroll.nestedScrollConnection
-                        else scrollBehavior.nestedScrollConnection
-                    )
+                    .nestedScroll(topBarScroll.nestedScrollConnection)
             ) {
                 // 内容列限宽居中：竖屏手机不受影响，横屏不再把卡片拉成超宽长条
                 Box(
