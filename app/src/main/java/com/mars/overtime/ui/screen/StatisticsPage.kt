@@ -10,6 +10,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
@@ -36,8 +37,10 @@ import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.extended.*
 import top.yukonga.miuix.kmp.overlay.OverlayDialog
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import com.mars.overtime.ui.component.AppSnackbarHost
 import com.mars.overtime.ui.component.AppTopBar
 import com.mars.overtime.ui.component.AppTopBarIconButton
+import com.mars.overtime.ui.component.rememberAppTopBarScrollObserver
 import com.mars.overtime.ui.theme.AppDimens
 import com.mars.overtime.ui.theme.AppFootnote1Bold
 import com.mars.overtime.ui.theme.AppFootnote1Medium
@@ -147,6 +150,7 @@ fun StatisticsDetailScreen(
 ) {
     val navBackdrop = rememberLayerBackdrop()
     val blurSupported = rememberBlurEnabled()
+    val topBarScroll = rememberAppTopBarScrollObserver()
     // 窗口背景透明后，二级页需自己铺满主题背景（含状态栏区域），避免顶栏透出黑底
     Box(
         modifier = Modifier
@@ -161,6 +165,7 @@ fun StatisticsDetailScreen(
                     title = "统计",
                     backdrop = navBackdrop,
                     blurSupported = blurSupported,
+                    isContentScrolled = topBarScroll.isScrolled,
                     navigationIcon = {
                         AppTopBarIconButton(
                             icon = MiuixIcons.ChevronBackward,
@@ -170,14 +175,15 @@ fun StatisticsDetailScreen(
                     }
                 )
             },
-            snackbarHost = { SnackbarHost(LocalSnackbarHostState.current) }
+            snackbarHost = { AppSnackbarHost(LocalSnackbarHostState.current) }
         ) { paddingValues ->
             // 内容层铺满整屏（延伸到顶栏背后供毛玻璃采样），列表自己用 Scaffold
             // 实测的顶部/底部 padding 避让状态栏、顶栏与系统导航栏。
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .layerBackdrop(navBackdrop),
+                    .layerBackdrop(navBackdrop)
+                    .nestedScroll(topBarScroll.nestedScrollConnection),
                 contentAlignment = Alignment.TopCenter
             ) {
                 Box(

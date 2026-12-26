@@ -9,6 +9,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -18,8 +19,10 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.mars.overtime.ui.component.AppSnackbarHost
 import com.mars.overtime.ui.component.AppTopBar
 import com.mars.overtime.ui.component.AppTopBarIconButton
+import com.mars.overtime.ui.component.rememberAppTopBarScrollObserver
 import com.mars.overtime.ui.snackbar.LocalSnackbarHostState
 import com.mars.overtime.ui.theme.AppDimens
 import com.mars.overtime.ui.theme.AppIconSize
@@ -122,6 +125,7 @@ fun SettingsScreen(
     // 不支持运行时 shader 时回退到不透明 surface，保证标题始终可读。
     val navBackdrop = rememberLayerBackdrop()
     val blurSupported = rememberBlurEnabled()
+    val topBarScroll = rememberAppTopBarScrollObserver()
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -135,6 +139,7 @@ fun SettingsScreen(
                     title = title,
                     backdrop = navBackdrop,
                     blurSupported = blurSupported,
+                    isContentScrolled = topBarScroll.isScrolled,
                     navigationIcon = {
                         AppTopBarIconButton(
                             icon = MiuixIcons.ChevronBackward,
@@ -144,12 +149,13 @@ fun SettingsScreen(
                     }
                 )
             },
-            snackbarHost = { SnackbarHost(snackbarHostState) }
+            snackbarHost = { AppSnackbarHost(snackbarHostState) }
         ) { paddingValues ->
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .layerBackdrop(navBackdrop),
+                    .layerBackdrop(navBackdrop)
+                    .nestedScroll(topBarScroll.nestedScrollConnection),
                 contentAlignment = Alignment.TopCenter
             ) {
                 SettingsList(

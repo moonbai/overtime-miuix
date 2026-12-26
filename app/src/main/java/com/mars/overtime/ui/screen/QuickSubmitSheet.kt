@@ -1,7 +1,10 @@
 package com.mars.overtime.ui.screen
+import com.mars.overtime.ui.theme.AppDimens
 import com.mars.overtime.ui.theme.AppShapes
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.lazy.LazyRow
@@ -169,7 +172,14 @@ fun QuickSubmitSheet(
         summary = "记录今天（$dateLabel）的加班",
         onDismissRequest = { if (!saving) onDismiss() }
     ) {
-        Column(modifier = Modifier.fillMaxWidth()) {
+        // 宽屏下弹窗内容限宽，避免档位条与预览按钮在平板/横屏被拉到整屏；
+        // 矮屏下允许纵向滚动，避免「确认提交」被裁切在屏幕外。
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .widthIn(max = AppDimens.sheetContentMaxWidth)
+                .verticalScroll(rememberScrollState())
+        ) {
             // 加班薪资
             Row(
                 modifier = Modifier

@@ -35,8 +35,10 @@ import androidx.navigation.NavHostController
 import com.mars.overtime.data.repository.OvertimeRepository
 import com.mars.overtime.data.repository.SettingsRepository
 import com.mars.overtime.ui.component.AppFab
+import com.mars.overtime.ui.component.AppSnackbarHost
 import com.mars.overtime.ui.component.AppTopBar
 import com.mars.overtime.ui.component.AppTopBarIconButton
+import com.mars.overtime.ui.component.rememberAppTopBarScrollObserver
 import com.mars.overtime.ui.component.LocalFabAnchor
 import com.mars.overtime.ui.component.LocalRecords
 import com.mars.overtime.ui.snackbar.LocalSnackbarHostState
@@ -72,6 +74,12 @@ fun MainScreen(
         .collectAsState(initial = 5)
     val quickSubmit by settingsRepository.quickSubmit.collectAsState(initial = false)
     val blurSupported = rememberBlurEnabled()
+    // 横屏手机等低高度形态：顶栏固定为小标题（省去约 40dp 大标题空间，首屏多显示一行卡片）；
+    // 折叠屏展开 / 平板 / 竖屏手机仍保持 MIUIX 大标题滚动折叠
+    val compactHeight = androidx.compose.ui.platform.LocalConfiguration.current
+        .screenHeightDp < AppDimens.compactHeightThreshold.value
+    // 矮屏使用只读滚动观察器：不消费滚动、不依赖大标题折叠高度，避免无界 heightOffset 吞掉列表滚动
+    val topBarScroll = rememberAppTopBarScrollObserver()
 
     // 首页是否存在记录：决定 FAB 是否显示。未添加任何记录时隐藏右下角 FAB，
     // 由首页空状态的主操作按钮承担「添加」入口，避免未记录时首页出现三个按钮；
@@ -125,6 +133,13 @@ fun MainScreen(
     val snackbarHostState = LocalSnackbarHostState.current
     // MIUIX 顶栏滚动联动：大标题随内容滚动折叠，背景带随滚动增强
     val scrollBehavior = MiuixScrollBehavior()
+    // 切换 tab 时复位顶栏折叠状态，避免把上一个 tab 的滚动位置带到新 tab
+    // （否则新 tab 明明在顶部，顶栏却因残留的 contentOffset 保持强遮罩/折叠态）
+    LaunchedEffect(selectedTab) {
+        scrollBehavior.state.contentOffset = 0f
+        scrollBehavior.state.heightOffset = 0f
+        topBarScroll.reset()
+    }
 
     // 系统导航栏（手势条）底部安全间距，避免底栏被遮挡
     val navBarInset = WindowInsets.navigationBars
@@ -166,29 +181,20 @@ fun MainScreen(
         // 横屏下把侧边刘海 / 导航栏纳入 contentWindowInsets，避免 FAB 与悬浮底栏被遮挡
         contentWindowInsets = WindowInsets.systemBars.union(WindowInsets.displayCutout),
         snackbarHost = {
-            // 横屏时提示条同样收敛在内容列内居中，避免飘到屏幕最左/最右
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
-                SnackbarHost(
-                    snackbarHostState,
-                    modifier = Modifier
-                        .widthIn(max = AppDimens.contentMaxWidth)
-                        .padding(bottom = snackbarLift)
-                        .padding(end = AppDimens.snackbarEndReserve),
-                    content = { data ->
-                        Snackbar(
-                            data,
-                            modifier = Modifier.widthIn(max = AppDimens.snackbarMaxWidth)
-                        )
-                    }
-                )
-            }
+            // 统一提示条：横屏收敛在内容列内居中并水平避开右下角 FAB
+            AppSnackbarHost(
+                snackbarHostState,
+                modifier = Modifier.padding(bottom = snackbarLift),
+                endReserve = AppDimens.snackbarEndReserve
+            )
         },
         topBar = {
             AppTopBar(
                 title = currentTabTitle,
-                largeTitle = currentTabTitle,
-                scrollBehavior = scrollBehavior,
-                isContentScrolled = scrollBehavior.state.contentOffset < -1f,
+                largeTitle = if (compactHeight) null else currentTabTitle,
+                scrollBehavior = if (compactHeight) null else scrollBehavior,
+                isContentScrolled = if (compactHeight) topBarScroll.isScrolled
+                else scrollBehavior.state.contentOffset < -1f,
                 backdrop = navBackdrop,
                 blurSupported = blurSupported
             )
@@ -272,13 +278,15 @@ fun MainScreen(
         )
 
         BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-            // 横屏 / 平板下 FAB 横向对齐居中内容列的右边缘，不与内容列脱节
+            // 横屏 / 平板下 FAB 横向对齐居中内容列的右边缘，不与内容列脱节。
+            // 内容列在 Scaffold 的水平 inset 之后限宽居中，因此先扣掉 start/end inset，
+            // 再算居中余量；此前直接比较 maxWidth 会在横屏侧边刘海下重复计入 endInset。
+            val startInset = paddingValues.calculateStartPadding(LocalLayoutDirection.current)
             val endInset = paddingValues.calculateEndPadding(LocalLayoutDirection.current)
-            val activeFabEnd = if (maxWidth > AppDimens.contentMaxWidth) {
-                (maxWidth - AppDimens.contentMaxWidth) / 2 + AppDimens.pageHorizontal + endInset
-            } else {
+            val availableWidth = (maxWidth - startInset - endInset).coerceAtLeast(0.dp)
+            val contentWidth = minOf(availableWidth, AppDimens.contentMaxWidth)
+            val activeFabEnd = (availableWidth - contentWidth) / 2 +
                 AppDimens.pageHorizontal + endInset
-            }
             SideEffect {
                 fabAnchor.bottom = activeFabBottom
                 fabAnchor.end = activeFabEnd
@@ -289,7 +297,10 @@ fun MainScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .layerBackdrop(navBackdrop)
-                    .nestedScroll(scrollBehavior.nestedScrollConnection)
+                    .nestedScroll(
+                        if (compactHeight) topBarScroll.nestedScrollConnection
+                        else scrollBehavior.nestedScrollConnection
+                    )
             ) {
                 // 内容列限宽居中：竖屏手机不受影响，横屏不再把卡片拉成超宽长条
                 Box(

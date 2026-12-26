@@ -9,7 +9,9 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.size
@@ -17,14 +19,22 @@ import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import com.mars.overtime.ui.theme.AppDimens
 import com.mars.overtime.ui.theme.AppIconSize
@@ -33,6 +43,9 @@ import com.mars.overtime.util.rememberBlurEnabled
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.ScrollBehavior
 import top.yukonga.miuix.kmp.basic.SmallTopAppBar
+import top.yukonga.miuix.kmp.basic.Snackbar
+import top.yukonga.miuix.kmp.basic.SnackbarHost
+import top.yukonga.miuix.kmp.basic.SnackbarHostState
 import top.yukonga.miuix.kmp.basic.Surface
 import top.yukonga.miuix.kmp.basic.TopAppBar
 import top.yukonga.miuix.kmp.blur.LayerBackdrop
@@ -157,6 +170,53 @@ fun AppTopBar(
     }
 }
 
+/**
+ * 顶栏滚动感知观察器：把任意子列表的嵌套滚动转换成「内容是否离开顶部」布尔值，
+ * 供 [AppTopBar] 增强渐变背景带，压住滚动后从透明顶栏下方穿透的列表文字。
+ *
+ * 与 MiuixScrollBehavior 的区别：本观察器**只读取** consumed 位移、不消费任何滚动，
+ * 因此可用于不启用大标题折叠的二级设置页 / 统计页 / 增改页，不会干扰其列表滚动；
+ * 主界面仍使用 MiuixScrollBehavior 驱动大标题折叠。
+ */
+@Stable
+class AppTopBarScrollObserver {
+    private var accumulated = 0f
+    var isScrolled by mutableStateOf(false)
+        private set
+
+    /** 切换页面 / tab 时复位滚动累计值，避免上一个列表的滚动状态带到新页面 */
+    fun reset() {
+        accumulated = 0f
+        isScrolled = false
+    }
+
+    val nestedScrollConnection = object : NestedScrollConnection {
+        override fun onPostScroll(
+            consumed: Offset,
+            available: Offset,
+            source: NestedScrollSource
+        ): Offset {
+            accumulated += consumed.y
+            val scrolled = accumulated < -SCROLL_THRESHOLD_PX
+            if (scrolled != isScrolled) isScrolled = scrolled
+            return Offset.Zero
+        }
+
+        override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
+            return Velocity.Zero
+        }
+    }
+
+    private companion object {
+        const val SCROLL_THRESHOLD_PX = 8f
+    }
+}
+
+@Composable
+fun rememberAppTopBarScrollObserver(): AppTopBarScrollObserver = remember {
+    AppTopBarScrollObserver()
+}
+
 /** MIUIX GlassTopAppBar 同款 smootherstep 渐变带：顶部 0.90 → 底部 0。 */
 private fun appTopBarBandBrush(color: Color): Brush {
     val stops = FloatArray(17) { it / 16f }
@@ -196,5 +256,31 @@ fun AppTopBarIconButton(
                 modifier = Modifier.size(AppIconSize.md)
             )
         }
+    }
+}
+
+/**
+ * 二级页统一 Snackbar：与 [AppTopBar] / 内容列同宽居中，卡片限宽 [AppDimens.snackbarMaxWidth]，
+ * 横屏 / 平板下不会飘到屏幕角落；[endReserve] 用于右下角存在确认按钮时水平避让。
+ */
+@Composable
+fun AppSnackbarHost(
+    state: SnackbarHostState,
+    modifier: Modifier = Modifier,
+    endReserve: Dp = AppDimens.zero
+) {
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
+        SnackbarHost(
+            state,
+            modifier = modifier
+                .widthIn(max = AppDimens.contentMaxWidth)
+                .padding(end = endReserve),
+            content = { data ->
+                Snackbar(
+                    data,
+                    modifier = Modifier.widthIn(max = AppDimens.snackbarMaxWidth)
+                )
+            }
+        )
     }
 }

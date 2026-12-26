@@ -108,8 +108,8 @@ object AppDimens {
     val floatingNavMaxWidth = 420.dp
     /** 顶栏玻璃图标按钮直径（对齐 MIUIX GlassTopAppBarDefaults.ButtonSize） */
     val topBarButtonSize = 44.dp
-    /** 首页小组件网格从 2 列扩为 4 列的窗口宽度阈值 */
-    val wideGridThreshold = 680.dp
+    /** 首页小组件网格从 2 列扩为 4 列的内容宽度阈值（600dp 折叠屏展开也可享受 4 列） */
+    val wideGridThreshold = 560.dp
     /** 横屏低高度阈值：低于此高度时首页空状态与插画切换紧凑排布 */
     val compactHeightThreshold = 520.dp
     /** 快速提报弹窗内容最大宽度 */

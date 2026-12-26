@@ -7,6 +7,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -20,8 +21,10 @@ import com.mars.overtime.data.model.OvertimeType
 import com.mars.overtime.data.repository.OvertimeRepository
 import com.mars.overtime.data.repository.SettingsRepository
 import com.mars.overtime.ui.component.AppConfirmFab
+import com.mars.overtime.ui.component.AppSnackbarHost
 import com.mars.overtime.ui.component.AppTopBar
 import com.mars.overtime.ui.component.AppTopBarIconButton
+import com.mars.overtime.ui.component.rememberAppTopBarScrollObserver
 import com.mars.overtime.ui.component.LocalFabAnchor
 import com.mars.overtime.ui.snackbar.LocalSnackbarHostState
 import com.mars.overtime.ui.snackbar.showCustomToast
@@ -309,6 +312,7 @@ fun AddEditRecordPage(
     // 窗口背景透明时由 Scaffold 自己铺满主题背景，避免深色下透出黑底。
     val navBackdrop = rememberLayerBackdrop()
     val blurSupported = rememberBlurEnabled()
+    val topBarScroll = rememberAppTopBarScrollObserver()
     Scaffold(
         modifier = Modifier
             .fillMaxSize()
@@ -319,6 +323,7 @@ fun AddEditRecordPage(
                 title = if (isEdit) "编辑记录" else "添加记录",
                 backdrop = navBackdrop,
                 blurSupported = blurSupported,
+                isContentScrolled = topBarScroll.isScrolled,
                 navigationIcon = {
                     AppTopBarIconButton(
                         icon = MiuixIcons.ChevronBackward,
@@ -328,14 +333,21 @@ fun AddEditRecordPage(
                 }
             )
         },
-        snackbarHost = { SnackbarHost(snackbarHostState) }
+        // 右下角确认按钮占用的水平空间由 Snackbar 避让，避免横屏下提示条压住按钮
+        snackbarHost = {
+            AppSnackbarHost(
+                snackbarHostState,
+                endReserve = AppDimens.snackbarEndReserve
+            )
+        }
     ) { paddingValues ->
         // 外层 Box 与 MainScreen 承载入口加号 FAB 的 Box 同为 Scaffold 的满屏内容层，
         // 因此两边以 Alignment.BottomEnd + 相同 padding 计算出的屏幕坐标完全一致。
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .layerBackdrop(navBackdrop),
+                .layerBackdrop(navBackdrop)
+                .nestedScroll(topBarScroll.nestedScrollConnection),
             contentAlignment = Alignment.TopCenter
         ) {
             // 横屏 / 平板下内容列限宽居中，并避开侧边刘海与导航栏
